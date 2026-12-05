@@ -141,8 +141,6 @@ export default function App() {
   const [rightOpen, setRightOpen] = useState(true);
   const [pipelineOpen, setPipelineOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("rm-sidebar") === "collapsed");
-  useEffect(() => { localStorage.setItem("rm-sidebar", collapsed ? "collapsed" : "open"); }, [collapsed]);
   const [sessions, setSessions] = useState<RunSummary[]>([]);
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
@@ -369,7 +367,6 @@ export default function App() {
   }
 
   const filteredSessions = sessions.filter((session) => session.question.toLowerCase().includes(sessionSearch.toLowerCase()));
-  const sessionGroups: RunSummary["group"][] = ["Today", "Yesterday", "Previous 7 days", "Older"];
   const pipelineAgents = job?.kind === "research" ? job.agents : run?.agents ?? blankAgents;
   const totalTime = running ? job!.elapsed : run?.elapsed ?? "";
   const headerQuestion = running ? job!.question : run?.question ?? "";
@@ -378,37 +375,18 @@ export default function App() {
   const showChat = !running && Boolean(run);
 
   return (
-    <div className={`chat-app ${collapsed ? "sidebar-collapsed" : ""}`}>
-      <aside className="chat-sidebar">
-        <div className="brand">
-          <div className="brand-mark"><Icon name="spark" size={21}/></div>
+    <div className="chat-app nb-app">
+      <header className="topbar">
+        <button className="brand topbar-brand" onClick={newResearch} title="Home">
+          <div className="brand-mark"><Icon name="spark" size={18}/></div>
           <span>Research<span>Mind</span></span>
-          <button className="sidebar-toggle" onClick={() => setCollapsed(!collapsed)} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}><Icon name="sidebar" size={17}/></button>
+        </button>
+        <div className="topbar-actions">
+          <button className={`topbar-link ${page === "how" ? "active" : ""}`} onClick={() => setPage("how")}><Icon name="book" size={14}/> How it works</button>
+          <span className="topbar-model" title={currentModel ? (currentModel.has_key ? `${currentModel.remaining} requests left today` : "No API key") : ""}><span className="model-dot"/>{currentModel?.short ?? "…"}{currentModel?.has_key && <small>{currentModel.remaining} left</small>}</span>
+          <button className="topbar-new" onClick={newResearch}><span>+</span> New research</button>
         </div>
-        <button className="new-research-button" onClick={newResearch} title="New research"><span>+</span> New research</button>
-        <div className="session-search" title="Search past research" onClick={() => { if (collapsed) setCollapsed(false); }}><Icon name="search" size={15}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div>
-        <div className="session-history">
-          {sessionGroups.map((group) => {
-            const groupSessions = filteredSessions.filter((session) => session.group === group);
-            if (!groupSessions.length) return null;
-            return <section className="session-group" key={group}>
-              <h2>{group}</h2>
-              {groupSessions.map((session) => <div className={`session-item ${selectedSession === session.id && page === "research" ? "selected" : ""}`} key={session.id}>
-                <button className="session-open" onClick={() => openRun(session)} title={session.question}>
-                  <span>{session.question}</span><small>{session.papers} papers · {session.date}</small>{session.model_short && <em>{session.model_short}</em>}
-                </button>
-                <button className="session-menu-trigger" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}>⋯</button>
-                {openMenu === session.id && <div className="session-menu"><button onClick={() => renameSession(session)}>Rename</button><button className="delete" onClick={() => deleteSession(session)}>Delete</button></div>}
-              </div>)}
-            </section>;
-          })}
-          {filteredSessions.length === 0 && <div className="sidebar-empty"><Icon name="search" size={18}/><p>{sessions.length ? "No research found" : "Finished research appears here"}</p></div>}
-        </div>
-        <div className="sidebar-footer">
-          <button className={page === "how" ? "active" : ""} onClick={() => setPage("how")} title="How it works"><span><Icon name="book" size={16}/></span>How it works<Icon name="arrow" size={14}/></button>
-          <div className="model-label"><span className="model-dot"/><div><strong>{currentModel?.short ?? "…"}</strong><small>{currentModel ? (currentModel.has_key ? `${currentModel.remaining} requests left today` : "No API key") : ""}</small></div></div>
-        </div>
-      </aside>
+      </header>
 
       <main className="chat-main">
         {page === "how" ? <HowItWorks onStart={newResearch}/> : selectedSession === null ? (
@@ -439,6 +417,19 @@ export default function App() {
               <span>Or try an example</span>
               <div>{examples.map((example, i) => <button key={example} onClick={() => setQuestion(example)}><span>{["01","02","03"][i]}</span>{example}<Icon name="arrow" size={14}/></button>)}</div>
             </div>
+            {sessions.length > 0 && <section className="recent-research">
+              <div className="recent-head"><h2>Recent research</h2><div className="recent-search"><Icon name="search" size={14}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div></div>
+              <div className="recent-grid">{filteredSessions.map((session) => <div className="recent-card" key={session.id}>
+                <button className="recent-open" onClick={() => openRun(session)} title={session.question}>
+                  <span className="recent-icon"><Icon name="book" size={15}/></span>
+                  <strong>{session.question}</strong>
+                  <small>{session.group} · {session.date} · {session.papers} papers{session.model_short && <em>{session.model_short}</em>}</small>
+                </button>
+                <button className="recent-menu-trigger" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}>⋯</button>
+                {openMenu === session.id && <div className="session-menu recent-menu"><button onClick={() => renameSession(session)}>Rename</button><button className="delete" onClick={() => deleteSession(session)}>Delete</button></div>}
+              </div>)}</div>
+              {filteredSessions.length === 0 && <p className="recent-empty">No research matches “{sessionSearch}”.</p>}
+            </section>}
           </section>
         ) : (
           <div className="report-shell nb-shell">

@@ -670,3 +670,42 @@ td:first-child { color: #eef0f8; }
   .nb-rail { flex-direction: row; justify-content: center; padding: 8px; }
   .nb-rail > span { writing-mode: horizontal-tb; }
 }
+
+/* ---------- No sidebar: NotebookLM-style top bar, recent research on the home screen ---------- */
+.chat-app.nb-app { display: flex; flex-direction: column; grid-template-columns: none; min-height: calc(100vh / var(--ui-zoom)); }
+.nb-app .chat-main { flex: 1; min-height: 0; }
+.topbar { position: sticky; top: 0; z-index: 40; height: 52px; flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #11131b; border-bottom: 1px solid #222533; }
+.topbar-brand { border: 0; background: transparent; color: #f1f2f7; padding: 0; gap: 9px; font-size: 16px; cursor: pointer; }
+.topbar-brand .brand-mark { width: 28px; height: 28px; border-radius: 8px; }
+.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.topbar-link { height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 11px; border: 0; border-radius: 8px; background: transparent; color: #a7adbd; font-size: 10px; font-weight: 600; }
+.topbar-link:hover, .topbar-link.active { background: #1f2230; color: #eef0f8; }
+.topbar-link svg { color: #a59fff; }
+.topbar-model { height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 11px; border: 1px solid #262a37; border-radius: 999px; color: #c9cdd8; font-size: 9.5px; font-weight: 600; }
+.topbar-model .model-dot { margin: 0; }
+.topbar-model small { color: #6f778b; font-weight: 500; }
+.topbar-new { height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 13px 0 9px; border: 0; border-radius: 999px; background: #f1f2f7; color: #14161f; font-size: 10px; font-weight: 700; }
+.topbar-new span { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: #7168e9; color: #fff; font-size: 14px; line-height: 1; }
+.topbar-new:hover { background: #fff; }
+.nb-app .report-shell.nb-shell { height: calc(100vh / var(--ui-zoom) - 52px); }
+.nb-app .new-research-screen { min-height: 0; justify-content: flex-start; padding: 64px 30px 60px; }
+.recent-research { width: 100%; max-width: 1080px; margin-top: 46px; }
+.recent-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.recent-head h2 { margin: 0; color: #e6e8ef; font: 700 15px "Manrope"; }
+.recent-search { width: 260px; height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 11px; border: 1px solid #292d3b; border-radius: 999px; background: #151720; color: #686f83; }
+.recent-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #d9dce5; font-size: 10px; }
+.recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.recent-card { position: relative; }
+.recent-open { width: 100%; height: 150px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 15px; border: 1px solid #292d3b; border-radius: 14px; background: #171a24; color: #d7dae3; text-align: left; }
+.recent-open:hover { border-color: #444a62; background: #1b1e2a; }
+.recent-icon { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: #262445; color: #a59fff; }
+.recent-open strong { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: 700 11px/1.4 "Manrope"; color: #eceef4; }
+.recent-open small { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: #6f778b; font-size: 8.5px; }
+.recent-open em { padding: 2px 6px; border-radius: 5px; background: #292641; color: #8f89d8; font-size: 7.5px; font-style: normal; }
+.recent-menu-trigger { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border: 0; border-radius: 7px; background: transparent; color: #737b90; font-size: 15px; opacity: 0; }
+.recent-card:hover .recent-menu-trigger, .recent-menu-trigger:focus { opacity: 1; }
+.recent-menu-trigger:hover { background: #2a2e3c; color: #e4e6ee; }
+.session-menu.recent-menu { top: 40px; right: 10px; }
+.recent-empty { color: #6f778b; font-size: 10px; }
+@media (max-width: 760px) { .topbar-model, .topbar-link { display: none; } .recent-search { width: 160px; } }
+.recent-grid .recent-card { border: 0; background: transparent; padding: 0; border-radius: 14px; box-shadow: none; }
