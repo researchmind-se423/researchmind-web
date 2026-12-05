@@ -544,12 +544,11 @@ td:first-child { color: #eef0f8; }
 /* Scale the whole interface on wide screens (the design reads best at ~125% on a 1920px display).
    Viewport units above are divided by the same factor so full-height layouts still fit. */
 :root { --ui-zoom: 1; }
-@media (min-width: 1440px) { :root { --ui-zoom: 1.12; } }
-@media (min-width: 1700px) { :root { --ui-zoom: 1.25; } }
+@media (min-width: 1700px) { :root { --ui-zoom: 1.1; } }
 #root { zoom: var(--ui-zoom); }
 
 /* Three columns: agent pipeline (always open) | report | follow-up chat. */
-.report-shell { max-width: 1560px; }
+.report-shell { max-width: none; }
 .report-shell .report-workspace { grid-template-columns: 240px minmax(0, 1fr); }
 .report-shell .report-workspace.with-chat { grid-template-columns: 240px minmax(0, 1fr) 300px; }
 .report-workspace .pipeline-column .pipeline-card { max-height: 100%; }
