@@ -229,7 +229,7 @@ export default function App() {
         setSelectedSession(done.run_id);
         await loadRun(done.run_id);
       } else {
-        setSelectedSession(null);
+        setSelectedSession("__draft");
         setRunNotice(`The research could not be completed: ${done.error}`);
       }
     } catch (e) {
@@ -251,6 +251,18 @@ export default function App() {
     setRunNotice("");
     loadRun(item.id);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function startDraft(example?: string) {
+    if (running) return;
+    setPage("research");
+    setSelectedSession("__draft");
+    setRun(null);
+    setQuestion(example ?? "");
+    setOpenMenu(null);
+    setSources([]);
+    setOwnSourcesOnly(false);
+    setRunNotice("");
   }
 
   function newResearch() {
@@ -373,6 +385,15 @@ export default function App() {
   const headerModel = running ? currentModel?.name : run?.model_name;
   const paperCountNow = run?.papers.length ?? 0;
   const showChat = !running && Boolean(run);
+  const addSourceBlock = (
+                    <div className="nb-add-source">
+                      <button className={addOpen ? "active" : ""} onClick={() => setAddOpen(!addOpen)}><span>+</span> Add source</button>
+                      {addOpen && <div className="nb-add-menu">
+                        <label><Icon name="file" size={14}/> Upload PDF<input type="file" accept=".pdf,application/pdf" multiple onChange={(event) => { addPdf(event); setAddOpen(false); }}/></label>
+                        <div><input value={sourceLink} onChange={(event) => setSourceLink(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && sourceLink.trim()) { addLinkSource(); setAddOpen(false); } }} placeholder="arXiv, DOI or PDF link…"/><button disabled={!sourceLink.trim()} onClick={() => { addLinkSource(); setAddOpen(false); }}>Add</button></div>
+                      </div>}
+                    </div>
+  );
 
   return (
     <div className="chat-app nb-app">
@@ -384,42 +405,22 @@ export default function App() {
         <div className="topbar-actions">
           <button className={`topbar-link ${page === "how" ? "active" : ""}`} onClick={() => setPage("how")}><Icon name="book" size={14}/> How it works</button>
           <span className="topbar-model" title={currentModel ? (currentModel.has_key ? `${currentModel.remaining} requests left today` : "No API key") : ""}><span className="model-dot"/>{currentModel?.short ?? "…"}{currentModel?.has_key && <small>{currentModel.remaining} left</small>}</span>
-          <button className="topbar-new" onClick={newResearch}><span>+</span> New research</button>
+          <button className="topbar-new" onClick={() => startDraft()}><span>+</span> New research</button>
         </div>
       </header>
 
       <main className="chat-main">
-        {page === "how" ? <HowItWorks onStart={newResearch}/> : selectedSession === null ? (
-          <section className="new-research-screen">
-            <div className="new-research-intro">
-              <div className="new-research-mark"><Icon name="spark" size={26}/></div>
-              <p className="eyebrow">MULTI-AGENT RESEARCH ASSISTANT</p>
-              <h1>What would you like to explore?</h1>
-              <p>Ask a research question. Seven agents will find, read, compare, and verify the scientific literature.</p>
+        {page === "how" ? <HowItWorks onStart={() => startDraft()}/> : selectedSession === null ? (
+          <section className="nb-home">
+            <div className="nb-home-head">
+              <h1>Welcome to Research<span>Mind</span></h1>
+              <p>Seven agents find, read, compare and verify the scientific literature for your question.</p>
             </div>
             {runNotice && <div className="run-notice new-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
-            <div className="new-composer-wrap">
-              <ResearchComposer
-                value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question..."
-                sources={sources} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
-                models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}
-                disabled={sources.some((s) => s.status === "processing")}
-                settingsAction={{ open: settingsOpen, toggle: () => setSettingsOpen(!settingsOpen) }}
-                ownSourcesOnly={ownSourcesOnly} setOwnSourcesOnly={setOwnSourcesOnly}
-              />
-              {settingsOpen && <div className="composer-settings">
-                <label>Summary length<div className="segmented">{(Object.keys(lengths) as LengthName[]).map((x) => <button className={length === x ? "selected" : ""} onClick={() => setLength(x)} key={x}>{x}<small>{x === "Short" ? "~300" : x === "Medium" ? "~600" : "~1,000"}</small></button>)}</div></label>
-                <label>Number of papers <strong>{paperCount}</strong><input type="range" min="3" max="12" value={paperCount} onChange={(e) => setPaperCount(+e.target.value)}/><div className="range-labels"><span>3</span><span>12</span></div></label>
-                <label>Maximum revisions <strong>{revisions}</strong><input type="range" min="0" max="3" value={revisions} onChange={(e) => setRevisions(+e.target.value)}/><div className="range-labels"><span>0</span><span>3</span></div></label>
-              </div>}
-            </div>
-            <div className="new-examples">
-              <span>Or try an example</span>
-              <div>{examples.map((example, i) => <button key={example} onClick={() => setQuestion(example)}><span>{["01","02","03"][i]}</span>{example}<Icon name="arrow" size={14}/></button>)}</div>
-            </div>
-            {sessions.length > 0 && <section className="recent-research">
-              <div className="recent-head"><h2>Recent research</h2><div className="recent-search"><Icon name="search" size={14}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div></div>
-              <div className="recent-grid">{filteredSessions.map((session) => <div className="recent-card" key={session.id}>
+            <div className="recent-head"><h2>Recent research</h2>{sessions.length > 0 && <div className="recent-search"><Icon name="search" size={14}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div>}</div>
+            <div className="recent-grid">
+              <button className="recent-create" onClick={() => startDraft()}><span>+</span><strong>Create new research</strong></button>
+              {filteredSessions.map((session) => <div className="recent-card" key={session.id}>
                 <button className="recent-open" onClick={() => openRun(session)} title={session.question}>
                   <span className="recent-icon"><Icon name="book" size={15}/></span>
                   <strong>{session.question}</strong>
@@ -427,10 +428,60 @@ export default function App() {
                 </button>
                 <button className="recent-menu-trigger" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}>⋯</button>
                 {openMenu === session.id && <div className="session-menu recent-menu"><button onClick={() => renameSession(session)}>Rename</button><button className="delete" onClick={() => deleteSession(session)}>Delete</button></div>}
-              </div>)}</div>
-              {filteredSessions.length === 0 && <p className="recent-empty">No research matches “{sessionSearch}”.</p>}
-            </section>}
+              </div>)}
+            </div>
+            {sessionSearch && filteredSessions.length === 0 && <p className="recent-empty">No research matches “{sessionSearch}”.</p>}
+            <div className="recent-head nb-examples-head"><h2>Try an example</h2></div>
+            <div className="nb-example-grid">{examples.map((example, i) => <button key={example} onClick={() => startDraft(example)}>
+              <span className={`nb-example-tag ${["violet", "blue", "green"][i]}`}>{["Medical imaging", "Language models", "Graph learning"][i]}</span>
+              <strong>{example}</strong><small>Start with this question <Icon name="arrow" size={12}/></small>
+            </button>)}</div>
           </section>
+        ) : selectedSession === "__draft" ? (
+          <div className="report-shell nb-shell">
+            <section className="nb-grid" style={{ gridTemplateColumns: "290px minmax(0, 1fr) 320px" }}>
+              <aside className="nb-panel nb-sources">
+                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="book" size={14}/></span><h2>Sources</h2>{sources.length > 0 && <small>{sources.length}</small>}</div>
+                <div className="nb-body">
+                  {addSourceBlock}
+                  {sources.map((source) => <div className={`nb-pending ${source.status}`} key={source.id}><Icon name={source.kind === "PDF" ? "file" : "external"} size={13}/><span title={source.title}>{source.title}</span><small>{source.status}</small><button onClick={() => removeSource(source.id)} aria-label={`Remove ${source.title}`}>×</button></div>)}
+                  {sources.some((s) => s.status === "ready") && <label className="nb-only-mine"><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><span><strong>Use only my sources</strong><small>Skip the literature search</small></span></label>}
+                  {sources.length === 0 && <div className="nb-sources-empty"><span><Icon name="file" size={18}/></span><strong>Your sources appear here</strong><p>Add PDFs or arXiv, DOI and PDF links. The agents also search OpenAlex, Semantic Scholar and arXiv for you.</p></div>}
+                </div>
+              </aside>
+
+              <section className="nb-panel nb-draft">
+                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="spark" size={14}/></span><h2>New research</h2></div>
+                <div className="nb-body nb-draft-body">
+                  <div className="new-research-mark"><Icon name="spark" size={26}/></div>
+                  <h1>What would you like to explore?</h1>
+                  <p>Ask a research question. The report opens here once every claim has been checked against its sources.</p>
+                  {runNotice && <div className="run-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
+                  <div className="nb-chips">{examples.map((example) => <button key={example} onClick={() => setQuestion(example)}>{example}</button>)}</div>
+                </div>
+                <div className="nb-draft-composer">
+                  <ResearchComposer
+                    value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question…"
+                    sources={[]} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
+                    models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}
+                    disabled={sources.some((s) => s.status === "processing")}
+                  />
+                </div>
+              </section>
+
+              <aside className="nb-panel nb-studio">
+                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="settings" size={14}/></span><h2>Studio</h2></div>
+                <div className="nb-body">
+                  <p className="nb-studio-label">Report length</p>
+                  <div className="nb-length">{(Object.keys(lengths) as LengthName[]).map((x) => <button className={length === x ? "selected" : ""} onClick={() => setLength(x)} key={x}><strong>{x}</strong><small>{x === "Short" ? "~300 words" : x === "Medium" ? "~600 words" : "~1,000 words"}</small></button>)}</div>
+                  <div className="nb-range"><p className="nb-studio-label">Papers to read <b>{paperCount}</b></p><input type="range" min="3" max="12" value={paperCount} onChange={(e) => setPaperCount(+e.target.value)}/><div className="range-labels"><span>3</span><span>12</span></div></div>
+                  <div className="nb-range"><p className="nb-studio-label">Critic revisions <b>{revisions}</b></p><input type="range" min="0" max="3" value={revisions} onChange={(e) => setRevisions(+e.target.value)}/><div className="range-labels"><span>0</span><span>3</span></div></div>
+                  <p className="nb-studio-label">What happens next</p>
+                  <ol className="nb-steps">{blankAgents.map((agent, i) => <li key={agent.id}><span className={`agent-node ${tones[i]}`}>{i + 1}</span><strong>{agent.name}</strong><small>{["plans the searches", "finds and ranks papers", "reads the full texts", "extracts the evidence", "compares the papers", "writes a cited summary", "verifies every claim"][i]}</small></li>)}</ol>
+                </div>
+              </aside>
+            </section>
+          </div>
         ) : (
           <div className="report-shell nb-shell">
             {runNotice && <div className="run-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
@@ -456,13 +507,7 @@ export default function App() {
                     })}
                   </div>}
                   {run && !running && <>
-                    <div className="nb-add-source">
-                      <button className={addOpen ? "active" : ""} onClick={() => setAddOpen(!addOpen)}><span>+</span> Add source</button>
-                      {addOpen && <div className="nb-add-menu">
-                        <label><Icon name="file" size={14}/> Upload PDF<input type="file" accept=".pdf,application/pdf" multiple onChange={(event) => { addPdf(event); setAddOpen(false); }}/></label>
-                        <div><input value={sourceLink} onChange={(event) => setSourceLink(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && sourceLink.trim()) { addLinkSource(); setAddOpen(false); } }} placeholder="arXiv, DOI or PDF link…"/><button disabled={!sourceLink.trim()} onClick={() => { addLinkSource(); setAddOpen(false); }}>Add</button></div>
-                      </div>}
-                    </div>
+                    {addSourceBlock}
                     {sources.map((source) => <div className={`nb-pending ${source.status}`} key={source.id}><Icon name={source.kind === "PDF" ? "file" : "external"} size={13}/><span>{source.title}</span><small>{source.status}</small></div>)}
                     <ul className="nb-source-list">{run.papers.map((paper) => <li key={paper.id}>
                       <button className={activeTab === "Papers" && expandedPaper === paper.n ? "active" : ""} onClick={() => showPaper(paper.n)} title={paper.title}>
@@ -506,7 +551,7 @@ export default function App() {
                 <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="spark" size={14}/></span><h2>Chat</h2><small>{paperCountNow} papers</small><button className="nb-collapse" onClick={() => setRightOpen(false)} title="Collapse chat" aria-label="Collapse chat"><Icon name="sidebar" size={16}/></button></div>
                 <div className="side-conversation">
                   {run.conversation.length > 0 || answering
-                    ? <Conversation messages={run.conversation} answering={answering} onNewResearch={newResearch} onCite={showPaper}/>
+                    ? <Conversation messages={run.conversation} answering={answering} onNewResearch={() => startDraft()} onCite={showPaper}/>
                     : <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>Ask the research</strong><p>Answers come only from these papers and are checked by the Critic.</p></div>}
                 </div>
                 <ResearchComposer

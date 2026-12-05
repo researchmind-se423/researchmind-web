@@ -709,3 +709,72 @@ td:first-child { color: #eef0f8; }
 .recent-empty { color: #6f778b; font-size: 10px; }
 @media (max-width: 760px) { .topbar-model, .topbar-link { display: none; } .recent-search { width: 160px; } }
 .recent-grid .recent-card { border: 0; background: transparent; padding: 0; border-radius: 14px; box-shadow: none; }
+
+/* ---------- NotebookLM-style home and new-research workspace ---------- */
+.nb-home { max-width: 1180px; margin: 0 auto; padding: 46px 32px 60px; }
+.nb-home-head { margin-bottom: 34px; }
+.nb-home-head h1 { margin: 0; color: #f1f2f7; font: 700 30px/1.2 "Manrope"; letter-spacing: -.6px; }
+.nb-home-head h1 span { color: var(--purple); }
+.nb-home-head p { margin: 8px 0 0; color: #8a91a4; font-size: 12px; }
+.nb-home .new-notice { max-width: none; margin: 0 0 20px; }
+.recent-create { height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 1px dashed #3a3f53; border-radius: 14px; background: #151720; color: #e6e8ef; }
+.recent-create span { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: #262445; color: #a59fff; font-size: 26px; line-height: 1; transition: transform .15s; }
+.recent-create strong { font: 700 11px "Manrope"; }
+.recent-create:hover { border-color: #6d66d6; background: #1a1a2c; }
+.recent-create:hover span { transform: scale(1.06); background: #7168e9; color: #fff; }
+.nb-examples-head { margin-top: 38px; }
+.nb-example-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.nb-example-grid button { min-height: 130px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 15px; border: 1px solid #292d3b; border-radius: 14px; background: linear-gradient(160deg, #1b1d2b, #161821); text-align: left; }
+.nb-example-grid button:hover { border-color: #444a62; }
+.nb-example-grid strong { color: #e3e6ee; font: 600 11px/1.45 "Manrope"; }
+.nb-example-grid small { margin-top: auto; display: flex; align-items: center; gap: 5px; color: #8e88f0; font-size: 9px; font-weight: 600; }
+.nb-example-tag { padding: 3px 8px; border-radius: 999px; font-size: 8px; font-weight: 700; }
+.nb-example-tag.violet { background: #2b2850; color: #b2acff; }
+.nb-example-tag.blue { background: #1c2c46; color: #7fb2ff; }
+.nb-example-tag.green { background: #1b3428; color: #6fd8a0; }
+
+/* Draft workspace */
+.nb-pending button { border: 0; background: transparent; color: inherit; font-size: 13px; line-height: 1; padding: 0 2px; opacity: .7; }
+.nb-pending button:hover { opacity: 1; }
+.nb-only-mine { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border: 1px solid #2b3042; border-radius: 9px; cursor: pointer; }
+.nb-only-mine input { accent-color: #7168e9; }
+.nb-only-mine strong, .nb-only-mine small { display: block; }
+.nb-only-mine strong { color: #dfe2ea; font-size: 9.5px; }
+.nb-only-mine small { color: #6f778b; font-size: 8px; margin-top: 2px; }
+.nb-sources-empty { margin: auto 0; padding: 20px 14px; text-align: center; color: #6f778b; }
+.nb-sources-empty > span { width: 40px; height: 40px; margin: 0 auto 10px; display: grid; place-items: center; border-radius: 12px; background: #1f2230; color: #8e88f0; }
+.nb-sources-empty strong { display: block; color: #c9cdd8; font: 700 11px "Manrope"; }
+.nb-sources-empty p { margin: 6px 0 0; font-size: 9px; line-height: 1.55; }
+.nb-draft-body { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 40px; text-align: center; }
+.nb-draft-body .new-research-mark { margin-bottom: 16px; }
+.nb-draft-body h1 { margin: 0; color: #f1f2f7; font: 700 24px/1.25 "Manrope"; letter-spacing: -.4px; }
+.nb-draft-body > p { max-width: 460px; margin: 9px 0 0; color: #8a91a4; font-size: 11px; line-height: 1.55; }
+.nb-draft-body .run-notice { margin: 18px 0 0; max-width: 620px; text-align: left; }
+.nb-chips { max-width: 760px; margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.nb-chips button { padding: 7px 12px; border: 1px solid #2f3447; border-radius: 999px; background: #1c1f2b; color: #b8bdcb; font-size: 9.5px; text-align: left; }
+.nb-chips button:hover { border-color: #6d66d6; color: #eef0f8; }
+.nb-draft-composer { flex: 0 0 auto; padding: 12px 16px 16px; border-top: 1px solid #262a37; }
+.nb-draft-composer .shared-composer-wrap { max-width: 860px; margin: 0 auto; }
+.nb-draft-composer .model-menu, .nb-draft-composer .source-popover { top: auto; bottom: calc(100% + 8px); }
+
+/* Studio panel */
+.nb-studio .nb-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.nb-studio-label { margin: 6px 0 2px; display: flex; justify-content: space-between; color: #8a91a4; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .7px; }
+.nb-studio-label b { color: #eef0f8; font-size: 11px; letter-spacing: 0; }
+.nb-length { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.nb-length button { padding: 10px 6px; border: 1px solid #2b3042; border-radius: 10px; background: #1c1f2b; text-align: center; }
+.nb-length button strong, .nb-length button small { display: block; }
+.nb-length button strong { color: #dfe2ea; font: 700 10px "Manrope"; }
+.nb-length button small { color: #6f778b; font-size: 8px; margin-top: 3px; }
+.nb-length button.selected { border-color: #7168e9; background: #222046; }
+.nb-length button.selected strong { color: #fff; }
+.nb-range { padding: 4px 2px; }
+.nb-range input { width: 100%; accent-color: #7168e9; }
+.nb-range .range-labels { display: flex; justify-content: space-between; color: #5f6679; font-size: 8px; }
+.nb-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nb-steps li { display: grid; grid-template-columns: 24px auto 1fr; align-items: center; gap: 8px; padding: 6px 4px; }
+.nb-steps .agent-node { width: 22px; height: 22px; font-size: 8px; }
+.nb-steps strong { color: #dfe2ea; font-size: 9.5px; }
+.nb-steps small { color: #6f778b; font-size: 8.5px; }
+@media (max-width: 1050px) { .nb-example-grid { grid-template-columns: 1fr; } }
+.nb-steps .agent-node.violet { background:#2c2851;color:#a39cff}.nb-steps .agent-node.blue{background:#1d304b;color:#66a4f5}.nb-steps .agent-node.cyan{background:#19363a;color:#54c3cc}.nb-steps .agent-node.amber{background:#3a2d1c;color:#e4a850}.nb-steps .agent-node.pink{background:#3b2431;color:#e283aa}.nb-steps .agent-node.green{background:#1b372b;color:#55bf8c}
