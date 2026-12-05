@@ -533,3 +533,10 @@ td:first-child { color: #eef0f8; }
 /* API-wired states (not in the static design) */
 .waiting-card { min-height: 360px; display: flex; align-items: center; justify-content: center; }
 .new-notice { max-width: 760px; width: 100%; margin: 0 auto 16px; }
+
+/* Follow-up panel is narrow: open its menus upward, inside the panel's width. */
+.side-followup-panel > .shared-composer-wrap { position: relative; }
+.side-followup-panel .composer-model-wrap, .side-followup-panel .add-source-wrap { position: static; }
+.side-followup-panel .composer-model-wrap .model-menu, .side-followup-panel .add-source-wrap .source-popover { left: 8px; right: 8px; top: auto; bottom: calc(100% + 6px); width: auto; }
+.side-followup-panel .composer-model-wrap .model-menu button { gap: 8px; }
+.side-followup-panel .model-menu .quota { white-space: nowrap; }
