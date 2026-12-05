@@ -448,7 +448,7 @@ export default function App() {
                     <span className="pipeline-complete-icon"><Icon name="check" size={14}/></span>
                     <span><strong>Research complete</strong><small>{progress}/7 agents · {totalTime}</small></span>
                     <Icon name="chevron" size={15}/>
-                  </button> : <section className="pipeline-card">
+                  </button> : <section className={running ? "pipeline-card" : "pipeline-card pipeline-overlay"}>
                     <div className="pipeline-heading">
                       <div><p className="eyebrow">AGENT PIPELINE</p><h2>{running ? "Research in progress" : "Research complete"}</h2></div>
                       {running ? <span className="live-dot running">LIVE</span> : <button className="pipeline-collapse" onClick={() => setPipelineExpanded(false)}><Icon name="chevron" size={15}/></button>}
