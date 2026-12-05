@@ -561,3 +561,20 @@ td:first-child { color: #eef0f8; }
 .chat-sidebar .brand { gap: 9px; padding: 2px 6px 20px; font-size: 17px; letter-spacing: -.4px; white-space: nowrap; }
 .chat-sidebar .brand-mark { width: 30px; height: 30px; border-radius: 9px; flex: 0 0 auto; }
 .chat-sidebar .brand-mark svg { width: 18px; height: 18px; }
+
+/* Collapsible sidebar: a toggle beside the logo; collapsed, it becomes an icon rail. */
+.sidebar-toggle { margin-left: auto; width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: #747c90; }
+.sidebar-toggle:hover { background: #242734; color: #e4e6ee; }
+.chat-app { transition: grid-template-columns .18s ease; }
+.chat-app.sidebar-collapsed { grid-template-columns: 64px minmax(0, 1fr); }
+.sidebar-collapsed .chat-sidebar { padding: 18px 10px 14px; align-items: center; }
+.sidebar-collapsed .chat-sidebar .brand { flex-direction: column; gap: 12px; padding: 0 0 16px; }
+.sidebar-collapsed .chat-sidebar .brand > span, .sidebar-collapsed .session-search input, .sidebar-collapsed .session-history,
+.sidebar-collapsed .sidebar-footer > button > svg, .sidebar-collapsed .model-label div { display: none; }
+.sidebar-collapsed .sidebar-toggle { margin: 0; }
+.sidebar-collapsed .new-research-button { width: 42px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+.sidebar-collapsed .session-search { width: 42px; justify-content: center; padding: 0; margin: 10px 0; cursor: pointer; }
+.sidebar-collapsed .session-search:hover { color: #c4c8d3; border-color: #3b3f53; }
+.sidebar-collapsed .sidebar-footer { margin-top: auto; width: 100%; display: flex; flex-direction: column; align-items: center; }
+.sidebar-collapsed .sidebar-footer > button { width: 42px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+.sidebar-collapsed .model-label { justify-content: center; padding: 12px 0 4px; }

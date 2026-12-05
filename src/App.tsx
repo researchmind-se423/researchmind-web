@@ -14,7 +14,8 @@ type IconName =
   | "book"
   | "filter"
   | "copy"
-  | "arrow";
+  | "arrow"
+  | "sidebar";
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
@@ -31,6 +32,7 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
     filter: <path d="M4 5h16l-6 7v6l-4 2v-8z"/>,
     copy: <><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></>,
     arrow: <><path d="M5 12h14"/><path d="m15 8 4 4-4 4"/></>,
+    sidebar: <><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -135,6 +137,8 @@ function ResearchComposer({
 
 export default function App() {
   const [page, setPage] = useState<"research" | "how">("research");
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("rm-sidebar") === "collapsed");
+  useEffect(() => { localStorage.setItem("rm-sidebar", collapsed ? "collapsed" : "open"); }, [collapsed]);
   const [sessions, setSessions] = useState<RunSummary[]>([]);
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
@@ -369,14 +373,15 @@ export default function App() {
   const paperCountNow = run?.papers.length ?? 0;
 
   return (
-    <div className="chat-app">
+    <div className={`chat-app ${collapsed ? "sidebar-collapsed" : ""}`}>
       <aside className="chat-sidebar">
         <div className="brand">
           <div className="brand-mark"><Icon name="spark" size={21}/></div>
           <span>Research<span>Mind</span></span>
+          <button className="sidebar-toggle" onClick={() => setCollapsed(!collapsed)} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}><Icon name="sidebar" size={17}/></button>
         </div>
-        <button className="new-research-button" onClick={newResearch}><span>+</span> New research</button>
-        <div className="session-search"><Icon name="search" size={15}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div>
+        <button className="new-research-button" onClick={newResearch} title="New research"><span>+</span> New research</button>
+        <div className="session-search" title="Search past research" onClick={() => { if (collapsed) setCollapsed(false); }}><Icon name="search" size={15}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div>
         <div className="session-history">
           {sessionGroups.map((group) => {
             const groupSessions = filteredSessions.filter((session) => session.group === group);
@@ -395,7 +400,7 @@ export default function App() {
           {filteredSessions.length === 0 && <div className="sidebar-empty"><Icon name="search" size={18}/><p>{sessions.length ? "No research found" : "Finished research appears here"}</p></div>}
         </div>
         <div className="sidebar-footer">
-          <button className={page === "how" ? "active" : ""} onClick={() => setPage("how")}><span><Icon name="book" size={16}/></span>How it works<Icon name="arrow" size={14}/></button>
+          <button className={page === "how" ? "active" : ""} onClick={() => setPage("how")} title="How it works"><span><Icon name="book" size={16}/></span>How it works<Icon name="arrow" size={14}/></button>
           <div className="model-label"><span className="model-dot"/><div><strong>{currentModel?.short ?? "…"}</strong><small>{currentModel ? (currentModel.has_key ? `${currentModel.remaining} requests left today` : "No API key") : ""}</small></div></div>
         </div>
       </aside>
