@@ -557,3 +557,7 @@ td:first-child { color: #eef0f8; }
 @media (max-width: 1050px) { .report-shell .report-workspace, .report-shell .report-workspace.with-chat { grid-template-columns: 1fr; } }
 /* Narrower history sidebar so the report has more room. */
 @media (min-width: 1051px) { .chat-app { grid-template-columns: 228px minmax(0, 1fr); } }
+/* Brand sized for the narrower sidebar. */
+.chat-sidebar .brand { gap: 9px; padding: 2px 6px 20px; font-size: 17px; letter-spacing: -.4px; white-space: nowrap; }
+.chat-sidebar .brand-mark { width: 30px; height: 30px; border-radius: 9px; flex: 0 0 auto; }
+.chat-sidebar .brand-mark svg { width: 18px; height: 18px; }

@@ -374,7 +374,6 @@ export default function App() {
         <div className="brand">
           <div className="brand-mark"><Icon name="spark" size={21}/></div>
           <span>Research<span>Mind</span></span>
-          <div className="beta">BETA</div>
         </div>
         <button className="new-research-button" onClick={newResearch}><span>+</span> New research</button>
         <div className="session-search"><Icon name="search" size={15}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div>
