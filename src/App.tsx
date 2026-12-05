@@ -137,6 +137,10 @@ function ResearchComposer({
 
 export default function App() {
   const [page, setPage] = useState<"research" | "how">("research");
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [pipelineOpen, setPipelineOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("rm-sidebar") === "collapsed");
   useEffect(() => { localStorage.setItem("rm-sidebar", collapsed ? "collapsed" : "open"); }, [collapsed]);
   const [sessions, setSessions] = useState<RunSummary[]>([]);
@@ -371,6 +375,7 @@ export default function App() {
   const headerQuestion = running ? job!.question : run?.question ?? "";
   const headerModel = running ? currentModel?.name : run?.model_name;
   const paperCountNow = run?.papers.length ?? 0;
+  const showChat = !running && Boolean(run);
 
   return (
     <div className={`chat-app ${collapsed ? "sidebar-collapsed" : ""}`}>
@@ -436,50 +441,66 @@ export default function App() {
             </div>
           </section>
         ) : (
-          <div className="report-shell">
-            <header className="report-header">
-              <div><p className="eyebrow">RESEARCH REPORT</p><h1>{headerQuestion || "Loading…"}</h1><span><Icon name="clock" size={13}/> {running ? "Running" : "Saved automatically"} {headerModel && <><i/> <b className="report-model"><span className="model-dot"/>{headerModel}</b></>}{run?.updated && <><i/> Updated with your sources</>}</span></div>
-              {run && !running && <div className="export-wrap"><button className="secondary-button" onClick={() => download(api.exportUrl(run.id, "md"))}><Icon name="download" size={16}/> Markdown</button><button className="secondary-button" onClick={() => download(api.exportUrl(run.id, "bib"))}><Icon name="book" size={16}/> BibTeX</button><button className="primary-button" onClick={() => download(api.exportUrl(run.id, "pdf"))}><Icon name="file" size={16}/> PDF</button></div>}
-            </header>
+          <div className="report-shell nb-shell">
             {runNotice && <div className="run-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
-            <section className={`workspace report-workspace ${!running && run ? "with-chat" : ""}`}>
-                <aside className="side-column pipeline-column">
-                  <section className="pipeline-card">
-                    <div className="pipeline-heading">
-                      <div><p className="eyebrow">AGENT PIPELINE</p><h2>{running ? "Research in progress" : "Research complete"}</h2></div>
-                      {running && <span className="live-dot running">LIVE</span>}
+            <section className="nb-grid" style={{ gridTemplateColumns: `${leftOpen ? "290px" : "46px"} minmax(0, 1fr)${showChat ? (rightOpen ? " 350px" : " 46px") : ""}` }}>
+              {leftOpen ? <aside className="nb-panel nb-sources">
+                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="book" size={14}/></span><h2>Sources</h2>{run && !running && <small>{run.papers.length}</small>}<button className="nb-collapse" onClick={() => setLeftOpen(false)} title="Collapse sources" aria-label="Collapse sources"><Icon name="sidebar" size={16}/></button></div>
+                <div className="nb-body">
+                  <button className={`nb-pipeline-row ${running ? "running" : ""}`} onClick={() => setPipelineOpen(!pipelineOpen)}>
+                    <span className="nb-pipeline-icon">{running ? <span className="pulse"/> : <Icon name="check" size={13}/>}</span>
+                    <span><strong>{running ? "Research in progress" : "Research complete"}</strong><small>{progress}/7 agents · {totalTime}</small></span>
+                    <Icon name="chevron" size={14}/>
+                  </button>
+                  {running && <div className="progress-track nb-progress"><div style={{ width: `${progressPercent}%` }}/></div>}
+                  {(pipelineOpen || running) && <div className="agent-list nb-agents">
+                    {pipelineAgents.map((agent, i) => {
+                      const done = agent.status === "done";
+                      const current = agent.status === "running";
+                      return <div className={`agent ${done ? "done" : ""} ${current ? "current" : ""}`} key={agent.id}>
+                        <div className={`agent-node ${tones[i]}`}>{done ? <Icon name="check" size={14}/> : current ? <span className="pulse"/> : i + 1}</div>
+                        <div><strong>{agent.name}<em className={`agent-state ${done ? "done" : current ? "running" : ""}`}>{done ? "Done" : current ? "Running" : "Waiting"}</em></strong><span>{current ? "Working on this stage…" : done ? agent.detail : "Queued for processing"}</span>{done && agent.warning && <span className="agent-warning">! {agent.warning}</span>}</div>
+                        {(done || current) && <span className="agent-time">{done ? agent.time : "…"}</span>}
+                      </div>;
+                    })}
+                  </div>}
+                  {run && !running && <>
+                    <div className="nb-add-source">
+                      <button className={addOpen ? "active" : ""} onClick={() => setAddOpen(!addOpen)}><span>+</span> Add source</button>
+                      {addOpen && <div className="nb-add-menu">
+                        <label><Icon name="file" size={14}/> Upload PDF<input type="file" accept=".pdf,application/pdf" multiple onChange={(event) => { addPdf(event); setAddOpen(false); }}/></label>
+                        <div><input value={sourceLink} onChange={(event) => setSourceLink(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && sourceLink.trim()) { addLinkSource(); setAddOpen(false); } }} placeholder="arXiv, DOI or PDF link…"/><button disabled={!sourceLink.trim()} onClick={() => { addLinkSource(); setAddOpen(false); }}>Add</button></div>
+                      </div>}
                     </div>
-                    <div className="progress-track"><div style={{ width: `${running ? progressPercent : 100}%` }}/></div>
-                    <p className="progress-copy">{progress} of 7 agents complete</p>
-                    <div className="agent-list">
-                      {pipelineAgents.map((agent, i) => {
-                        const done = agent.status === "done";
-                        const current = agent.status === "running";
-                        return <div className={`agent ${done ? "done" : ""} ${current ? "current" : ""}`} key={agent.id}>
-                          <div className={`agent-node ${tones[i]}`}>{done ? <Icon name="check" size={14}/> : current ? <span className="pulse"/> : i + 1}</div>
-                          <div><strong>{agent.name}<em className={`agent-state ${done ? "done" : current ? "running" : ""}`}>{done ? "Done" : current ? "Running" : "Waiting"}</em></strong><span>{current ? "Working on this stage…" : done ? agent.detail : "Queued for processing"}</span>{done && agent.warning && <span className="agent-warning">! {agent.warning}</span>}</div>
-                          {(done || current) && <span className="agent-time">{done ? agent.time : "…"}</span>}
-                        </div>;
-                      })}
-                    </div>
-                    <div className="total-time"><Icon name="clock" size={16}/><span>Total run time</span><strong>{running ? `Running… ${totalTime}` : totalTime}</strong></div>
-                  </section>
-                </aside>
+                    {sources.map((source) => <div className={`nb-pending ${source.status}`} key={source.id}><Icon name={source.kind === "PDF" ? "file" : "external"} size={13}/><span>{source.title}</span><small>{source.status}</small></div>)}
+                    <ul className="nb-source-list">{run.papers.map((paper) => <li key={paper.id}>
+                      <button className={activeTab === "Papers" && expandedPaper === paper.n ? "active" : ""} onClick={() => showPaper(paper.n)} title={paper.title}>
+                        <span className="nb-num">{paper.n}</span>
+                        <span className="nb-source-text"><strong>{paper.title}</strong><small>{[paper.authors, paper.year].filter(Boolean).join(" · ")}</small></span>
+                        {paper.mine && <em>Yours</em>}
+                      </button>
+                    </li>)}</ul>
+                  </>}
+                </div>
+              </aside> : <aside className="nb-panel nb-rail"><button onClick={() => setLeftOpen(true)} title="Show sources" aria-label="Show sources"><Icon name="sidebar" size={16}/></button><span>Sources</span></aside>}
 
-                <div className="results">
-                {running || !run ? <div className="content-card waiting-card">
+              <section className="nb-panel nb-report">
+                <header className="nb-report-head">
+                  <div><p className="eyebrow">RESEARCH REPORT</p><h1>{headerQuestion || "Loading…"}</h1><span className="nb-meta"><Icon name="clock" size={12}/> {running ? "Running" : "Saved automatically"}{headerModel && <><i/><b className="report-model"><span className="model-dot"/>{headerModel}</b></>}{run?.updated && <><i/>Updated with your sources</>}</span></div>
+                  {run && !running && <div className="nb-exports"><button onClick={() => download(api.exportUrl(run.id, "md"))} title="Download Markdown"><Icon name="download" size={14}/> MD</button><button onClick={() => download(api.exportUrl(run.id, "bib"))} title="Download BibTeX"><Icon name="book" size={14}/> BibTeX</button><button className="primary" onClick={() => download(api.exportUrl(run.id, "pdf"))} title="Download PDF"><Icon name="file" size={14}/> PDF</button></div>}
+                </header>
+                {running || !run ? <div className="nb-body waiting-card">
                   <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>{running ? "The agents are working on your question" : "Loading the research…"}</strong><p>{running ? "The report opens here once the Critic has verified every claim. This usually takes 1–3 minutes." : ""}</p></div>
                 </div> : <>
-                <div className="metrics">
-                  <div><span className="metric-icon purple"><Icon name="search"/></span><p>Papers found<strong>{run.metrics.found}</strong><small>{run.metrics.selected} selected</small></p></div>
-                  <div><span className="metric-icon blue"><Icon name="book"/></span><p>Full text<strong>{run.metrics.full_text}/{run.metrics.selected}</strong><small>{run.metrics.passages} passages</small></p></div>
-                  <div><span className="metric-icon green"><Icon name="check"/></span><p>Supported claims<strong>{run.metrics.claims ? `${run.metrics.supported}/${run.metrics.claims}` : "–"}</strong><small>{run.metrics.supported_pct}% fully supported</small></p></div>
-                  <div><span className="metric-icon amber"><Icon name="spark"/></span><p>Revisions<strong>{run.metrics.revisions}</strong><small>of {run.metrics.max_revisions} allowed</small></p></div>
-                  <div><span className="metric-icon pink"><Icon name="clock"/></span><p>Run time<strong>{run.metrics.time}</strong><small>7 agents</small></p></div>
-                </div>
-                <div className="content-card">
+                  <div className="nb-stats">
+                    <span><Icon name="search" size={13}/><b>{run.metrics.found}</b> found · {run.metrics.selected} selected</span>
+                    <span><Icon name="book" size={13}/><b>{run.metrics.full_text}/{run.metrics.selected}</b> full text</span>
+                    <span className="good"><Icon name="check" size={13}/><b>{run.metrics.claims ? `${run.metrics.supported}/${run.metrics.claims}` : "–"}</b> claims supported</span>
+                    <span><Icon name="spark" size={13}/><b>{run.metrics.revisions}</b> of {run.metrics.max_revisions} revisions</span>
+                    <span><Icon name="clock" size={13}/><b>{run.metrics.time}</b></span>
+                  </div>
                   <nav className="tabs">{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}{tab === "Papers" && <span>{run.papers.length}</span>}{tab === "Verification" && <span className="verified-count">{run.metrics.claims}</span>}</button>)}</nav>
-                  <div className="tab-content">
+                  <div className="nb-body tab-content">
                     {activeTab === "Summary" && <Summary run={run} onCopy={copySummary} copied={copied} onCite={showPaper}/>}
                     {activeTab === "Papers" && <Papers papers={run.papers} expanded={expandedPaper} setExpanded={setExpandedPaper}/>}
                     {activeTab === "Comparison" && <Comparison data={run.comparison} onCite={showPaper}/>}
@@ -487,26 +508,22 @@ export default function App() {
                     {activeTab === "Reader details" && <ReaderDetails items={run.reader}/>}
                     {activeTab === "Run log" && <RunLog rows={run.log}/>}
                   </div>
-                </div>
                 </>}
+              </section>
+
+              {showChat && run && (rightOpen ? <aside className="nb-panel nb-chat side-followup-panel">
+                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="spark" size={14}/></span><h2>Chat</h2><small>{paperCountNow} papers</small><button className="nb-collapse" onClick={() => setRightOpen(false)} title="Collapse chat" aria-label="Collapse chat"><Icon name="sidebar" size={16}/></button></div>
+                <div className="side-conversation">
+                  {run.conversation.length > 0 || answering
+                    ? <Conversation messages={run.conversation} answering={answering} onNewResearch={newResearch} onCite={showPaper}/>
+                    : <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>Ask the research</strong><p>Answers come only from these papers and are checked by the Critic.</p></div>}
                 </div>
-
-                {!running && run && <aside className="side-column chat-column">
-                  <section className="side-followup-panel">
-                    <header><div><p className="eyebrow">FOLLOW-UP</p><h2>Ask the research</h2></div><span><Icon name="book" size={12}/> {paperCountNow} papers</span></header>
-                    <div className="side-conversation">
-                      {run.conversation.length > 0 || answering
-                        ? <Conversation messages={run.conversation} answering={answering} onNewResearch={newResearch} onCite={showPaper}/>
-                        : <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>Continue exploring</strong><p>Ask a question grounded in the papers from this research.</p></div>}
-                    </div>
-                    <ResearchComposer
-                      value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder={`Ask about these ${paperCountNow} papers…`}
-                      sources={sources} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
-                      models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}
-                    />
-                  </section>
-                </aside>}
-
+                <ResearchComposer
+                  value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder={`Ask about these ${paperCountNow} papers…`}
+                  sources={sources} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
+                  models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}
+                />
+              </aside> : <aside className="nb-panel nb-rail"><button onClick={() => setRightOpen(true)} title="Show chat" aria-label="Show chat"><Icon name="sidebar" size={16}/></button><span>Chat</span></aside>)}
             </section>
           </div>
         )}
@@ -516,7 +533,7 @@ export default function App() {
 }
 
 function Citation({ n, onCite }: { n: number; onCite?: (n: number) => void }) {
-  return <button className="citation" title={`View paper ${n}`} onClick={() => onCite?.(n)}>[{n}]</button>;
+  return <button className="citation" title={`View paper ${n}`} onClick={() => onCite?.(n)}>{n}</button>;
 }
 
 function Summary({ run, onCopy, copied, onCite }: { run: Run; onCopy: () => void; copied: boolean; onCite: (n: number) => void }) {
