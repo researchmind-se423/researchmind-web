@@ -555,3 +555,5 @@ td:first-child { color: #eef0f8; }
 .report-workspace > .chat-column { display: flex; flex-direction: column; }
 @media (max-width: 1250px) { .report-shell .report-workspace.with-chat { grid-template-columns: 220px minmax(0, 1fr) 260px; } }
 @media (max-width: 1050px) { .report-shell .report-workspace, .report-shell .report-workspace.with-chat { grid-template-columns: 1fr; } }
+/* Narrower history sidebar so the report has more room. */
+@media (min-width: 1051px) { .chat-app { grid-template-columns: 228px minmax(0, 1fr); } }
