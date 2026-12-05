@@ -157,7 +157,6 @@ export default function App() {
   const [followUp, setFollowUp] = useState("");
   const [answering, setAnswering] = useState<string | null>(null);
   const [runNotice, setRunNotice] = useState("");
-  const [pipelineExpanded, setPipelineExpanded] = useState(false);
 
   const running = job?.kind === "research";
   const currentModel = models.find((model) => model.id === selectedModel);
@@ -213,7 +212,6 @@ export default function App() {
       setRunNotice("");
       setSelectedSession("__running");
       setRun(null);
-      setPipelineExpanded(true);
       setActiveTab("Summary");
       setJob({ kind: "research", question: text, agents: blankAgents, elapsed: "0s" });
       const done = await waitForJob(job_id, (j) => setJob({ kind: "research", question: text, agents: j.agents, elapsed: j.elapsed }));
@@ -223,7 +221,6 @@ export default function App() {
         setOwnSourcesOnly(false);
         setRunNotice(done.notice);
         setSelectedSession(done.run_id);
-        setPipelineExpanded(false);
         await loadRun(done.run_id);
       } else {
         setSelectedSession(null);
@@ -242,7 +239,6 @@ export default function App() {
     setPage("research");
     setSelectedSession(item.id);
     setRun(null);
-    setPipelineExpanded(false);
     setActiveTab("Summary");
     setExpandedPaper(null);
     setSources([]);
@@ -442,16 +438,12 @@ export default function App() {
               {run && !running && <div className="export-wrap"><button className="secondary-button" onClick={() => download(api.exportUrl(run.id, "md"))}><Icon name="download" size={16}/> Markdown</button><button className="secondary-button" onClick={() => download(api.exportUrl(run.id, "bib"))}><Icon name="book" size={16}/> BibTeX</button><button className="primary-button" onClick={() => download(api.exportUrl(run.id, "pdf"))}><Icon name="file" size={16}/> PDF</button></div>}
             </header>
             {runNotice && <div className="run-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
-            <section className="workspace report-workspace">
-                <aside className="side-column">
-                  {!running && !pipelineExpanded ? <button className="pipeline-compact" onClick={() => setPipelineExpanded(true)}>
-                    <span className="pipeline-complete-icon"><Icon name="check" size={14}/></span>
-                    <span><strong>Research complete</strong><small>{progress}/7 agents · {totalTime}</small></span>
-                    <Icon name="chevron" size={15}/>
-                  </button> : <section className={running ? "pipeline-card" : "pipeline-card pipeline-overlay"}>
+            <section className={`workspace report-workspace ${!running && run ? "with-chat" : ""}`}>
+                <aside className="side-column pipeline-column">
+                  <section className="pipeline-card">
                     <div className="pipeline-heading">
                       <div><p className="eyebrow">AGENT PIPELINE</p><h2>{running ? "Research in progress" : "Research complete"}</h2></div>
-                      {running ? <span className="live-dot running">LIVE</span> : <button className="pipeline-collapse" onClick={() => setPipelineExpanded(false)}><Icon name="chevron" size={15}/></button>}
+                      {running && <span className="live-dot running">LIVE</span>}
                     </div>
                     <div className="progress-track"><div style={{ width: `${running ? progressPercent : 100}%` }}/></div>
                     <p className="progress-copy">{progress} of 7 agents complete</p>
@@ -467,20 +459,7 @@ export default function App() {
                       })}
                     </div>
                     <div className="total-time"><Icon name="clock" size={16}/><span>Total run time</span><strong>{running ? `Running… ${totalTime}` : totalTime}</strong></div>
-                  </section>}
-                  {!running && run && <section className="side-followup-panel">
-                    <header><div><p className="eyebrow">FOLLOW-UP</p><h2>Ask the research</h2></div><span><Icon name="book" size={12}/> {paperCountNow} papers</span></header>
-                    <div className="side-conversation">
-                      {run.conversation.length > 0 || answering
-                        ? <Conversation messages={run.conversation} answering={answering} onNewResearch={newResearch} onCite={showPaper}/>
-                        : <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>Continue exploring</strong><p>Ask a question grounded in the papers from this research.</p></div>}
-                    </div>
-                    <ResearchComposer
-                      value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder={`Ask about these ${paperCountNow} papers…`}
-                      sources={sources} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
-                      models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}
-                    />
-                  </section>}
+                  </section>
                 </aside>
 
                 <div className="results">
@@ -507,6 +486,23 @@ export default function App() {
                 </div>
                 </>}
                 </div>
+
+                {!running && run && <aside className="side-column chat-column">
+                  <section className="side-followup-panel">
+                    <header><div><p className="eyebrow">FOLLOW-UP</p><h2>Ask the research</h2></div><span><Icon name="book" size={12}/> {paperCountNow} papers</span></header>
+                    <div className="side-conversation">
+                      {run.conversation.length > 0 || answering
+                        ? <Conversation messages={run.conversation} answering={answering} onNewResearch={newResearch} onCite={showPaper}/>
+                        : <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>Continue exploring</strong><p>Ask a question grounded in the papers from this research.</p></div>}
+                    </div>
+                    <ResearchComposer
+                      value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder={`Ask about these ${paperCountNow} papers…`}
+                      sources={sources} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
+                      models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}
+                    />
+                  </section>
+                </aside>}
+
             </section>
           </div>
         )}
