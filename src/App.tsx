@@ -246,7 +246,8 @@ export default function App() {
   const [page, setPage] = useState<"research" | "how">("research");
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth >= 1100);  // the chat starts closed on narrow screens
-  const [pipelineOpen, setPipelineOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<"studio" | "chat">("studio");
+  const [chatReady, setChatReady] = useState(false);  // a research just finished: the Chat tab shows a dot until opened
   const [addOpen, setAddOpen] = useState(false);
   const [sessions, setSessions] = useState<RunSummary[]>([]);
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
@@ -388,6 +389,7 @@ export default function App() {
         setOwnSourcesOnly(false);
         setRunNotice(done.notice);
         setSelectedSession(done.run_id);
+        setChatReady(true);  // the panel stays on Studio; the Chat tab says it is ready
         await loadRun(done.run_id);
       } else {
         setQuestion(text);
@@ -414,6 +416,8 @@ export default function App() {
     setExpandedPaper(null);
     setSources([]);
     setRunNotice("");
+    setRightTab("chat");
+    setChatReady(false);
     loadRun(item.id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -428,6 +432,8 @@ export default function App() {
     setSources([]);
     setOwnSourcesOnly(false);
     setRunNotice("");
+    setRightTab("studio");
+    setChatReady(false);
   }
 
   function newResearch() {
@@ -653,7 +659,8 @@ export default function App() {
   const headerQuestion = running ? draftTitle || job!.question : run?.question ?? "";
   const headerModel = running ? currentModel?.name : run?.model_name;
   const paperCountNow = run?.papers.length ?? 0;
-  const showChat = !running && Boolean(run);
+  const chatAvailable = !running && Boolean(run);
+  const showChat = chatAvailable && rightTab === "chat";
   const readySources = sources.filter((s) => s.status === "ready");
   const notice = runNotice && <div className="rm-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")} aria-label="Dismiss"><Icon name="close" size={14}/></button></div>;
 
@@ -803,22 +810,12 @@ export default function App() {
                 {readySources.length > 0 && <label className="rm-toggle-row"><span><strong>Use only my sources</strong><small>Skip the literature search</small></span><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><i/></label>}
                 {sources.length === 0 && <div className="rm-panel-empty"><span className="rm-tile blue"><Icon name="file" size={22}/></span><strong>Your sources appear here</strong><p>Add PDFs or paste arXiv, DOI and PDF links. The agents also search OpenAlex, Semantic Scholar and arXiv for you.</p></div>}
               </> : running ? <>
-                <div className="rm-pipeline-row">
-                  <span className="rm-tile small blue"><i className="rm-spinner"/></span>
-                  <span><strong>Research running</strong><small>{progress}/7 agents · {totalTime}</small></span>
-                </div>
                 {readySources.map((source) => <div className="rm-source-row pending ready" key={source.id}>
                   <span className="rm-tile small blue"><Icon name={source.kind === "PDF" ? "file" : "link"} size={14}/></span>
                   <span className="rm-source-title" title={source.title}>{source.title}</span><em className="rm-mini-badge">Yours</em>
                 </div>)}
                 <div className="rm-panel-empty"><span className="rm-tile cyan"><i className="rm-spinner big"/></span><strong>Finding sources</strong><p>The papers appear here once the report is ready.</p></div>
               </> : run && <>
-                <button className={`rm-pipeline-row ${pipelineOpen ? "open" : ""}`} onClick={() => setPipelineOpen(!pipelineOpen)}>
-                  <span className="rm-tile small green"><Icon name="check" size={14}/></span>
-                  <span><strong>Research complete</strong><small>{progress}/7 agents · {totalTime}</small></span>
-                  <Icon name="chevron" size={16}/>
-                </button>
-                {pipelineOpen && <AgentTimeline agents={pipelineAgents} compact/>}
                 {!run.example && <>{addSources}{pendingSources}</>}
                 <div className="rm-source-list">{run.papers.map((paper) => <button key={paper.id} className={`rm-source-row ${activeTab === "Papers" && expandedPaper === paper.n ? "active" : ""}`} onClick={() => showPaper(paper.n)} title={paper.title}>
                   <span className={`rm-num ${paper.mine ? "mine" : ""}`}>{paper.n}</span>
@@ -844,8 +841,11 @@ export default function App() {
                   <h1>{job!.question}</h1>
                   <p className="rm-meta">Research in progress · {totalTime} · {headerModel}</p>
                   <div className="rm-progress"><div style={{ width: `${Math.max(6, progressPercent)}%` }}/></div>
-                  <AgentTimeline agents={pipelineAgents} runningTime={currentAgentTime}/>
-                  <p className="rm-disclaimer">This usually takes one to three minutes. The report opens here when the Critic has checked every claim.</p>
+                  <p className="rm-running-now">{currentAgent ? <><b>{currentAgent.name}</b> · {AGENTS[pipelineAgents.indexOf(currentAgent)]?.does ?? ""}…</> : "Starting…"}</p>
+                  <div className="rm-skeleton" aria-hidden="true">
+                    <i style={{ width: "38%" }}/><i/><i/><i style={{ width: "82%" }}/><i style={{ width: "30%", marginTop: 18 }}/><i/><i style={{ width: "90%" }}/><i style={{ width: "64%" }}/>
+                  </div>
+                  <p className="rm-disclaimer">This usually takes one to three minutes. The report opens here when the Critic has checked every claim; follow the agents in Studio.</p>
                 </div> : !run ? <div className="rm-loading"><i className="rm-spinner big"/>Loading the research…</div> : <>
                   <header className="rm-report-head">
                     <span className={`rm-tile big ${topicColors[hash(run.question) % topicColors.length]}`}><Icon name={topicIcons[hash(run.question) % topicIcons.length]} size={28}/></span>
@@ -891,26 +891,43 @@ export default function App() {
           </section>
 
           {rightOpen ? <aside className={`rm-panel ${showChat ? "rm-chat" : ""}`}>
+            <div className="rm-panel-head rm-panel-tabs">
+              <div role="tablist">
+                <button role="tab" aria-selected={!showChat} className={!showChat ? "active" : ""} onClick={() => setRightTab("studio")}><Icon name="settings" size={15}/>Studio</button>
+                <button role="tab" aria-selected={showChat} className={showChat ? "active" : ""} disabled={!chatAvailable}
+                  title={chatAvailable ? undefined : "Opens when the report is ready"}
+                  onClick={() => { setRightTab("chat"); setChatReady(false); }}><Icon name="spark" size={15}/>Chat{chatReady && !showChat && <span className="rm-tab-dot">Ready</span>}</button>
+              </div>
+              <button className="rm-icon-button" onClick={() => setRightOpen(false)} title="Collapse panel" aria-label="Collapse panel"><Icon name="sidebar" size={18}/></button>
+            </div>
             {showChat && run ? <>
-              {panelHead("Chat", "spark", <span className="rm-count">{paperCountNow} papers</span>, () => setRightOpen(false))}
             <div className="rm-chat-scroll">
               {run.conversation.length > 0 || answering
                 ? <Conversation messages={run.conversation} answering={answering} onNewResearch={() => startDraft()} onCite={showPaper}/>
-                : <div className="rm-panel-empty"><span className="rm-tile purple"><Icon name="spark" size={22}/></span><strong>Ask the research</strong><p>Answers come only from these papers, and the Critic checks every claim before you see it.</p></div>}
+                : <div className="rm-panel-empty"><span className="rm-tile purple"><Icon name="spark" size={22}/></span><strong>Ask the research</strong><p>Answers come only from these {paperCountNow} papers, and the Critic checks every claim before you see it. The report stays as it is.</p></div>}
             </div>
             <div className="rm-chat-composer">
               <Composer value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder="Ask about these papers…"
                 models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}/>
             </div>
-            </> : <>
-              {panelHead("Studio", "settings", running ? <span className="rm-count">This research</span> : undefined, () => setRightOpen(false))}
-              <div className="rm-panel-body">
-                {/* while a research runs its settings are shown, locked */}
-                <fieldset className="rm-studio-fieldset" disabled={!isDraft}>{studioSettings}</fieldset>
-                <p className="rm-label">{isDraft ? "What happens next" : "The agents"}</p>
+            </> : <div className="rm-panel-body">
+              {isDraft ? <>
+                {studioSettings}
+                <p className="rm-label">What happens next</p>
                 <ol className="rm-agent-list">{AGENTS.map((agent, i) => <li key={agent.name}><AgentIcon index={i} size={30}/><strong>{agent.name}</strong><small>{agent.does}</small></li>)}</ol>
-              </div>
-            </>}
+              </> : <>
+                <div className="rm-pipeline-row">
+                  {running ? <span className="rm-tile small blue"><i className="rm-spinner"/></span> : <span className="rm-tile small green"><Icon name="check" size={14}/></span>}
+                  <span><strong>{running ? "Research running" : "Research complete"}</strong><small>{progress}/7 agents · {totalTime}</small></span>
+                </div>
+                <AgentTimeline agents={pipelineAgents} compact runningTime={currentAgentTime}/>
+                {running && <>
+                  <p className="rm-label">Settings of this research</p>
+                  <fieldset className="rm-studio-fieldset" disabled>{studioSettings}</fieldset>
+                </>}
+                {chatAvailable && <button className="rm-pill-button full" onClick={() => { setRightTab("chat"); setChatReady(false); }}><Icon name="spark" size={16}/> Ask about these papers</button>}
+              </>}
+            </div>}
           </aside> : rail(showChat ? "Chat" : "Studio", () => setRightOpen(true))}
         </main>
       )}
