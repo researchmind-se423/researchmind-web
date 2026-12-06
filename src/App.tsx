@@ -253,6 +253,7 @@ export default function App() {
   const [sources, setSources] = useState<UserSource[]>([]);
   const [sourceLink, setSourceLink] = useState("");
   const [ownSourcesOnly, setOwnSourcesOnly] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [followUp, setFollowUp] = useState("");
   const [answering, setAnswering] = useState<string | null>(null);
   const [runNotice, setRunNotice] = useState("");
@@ -326,7 +327,7 @@ export default function App() {
     try {
       ({ job_id: jobId } = await api.research({
         question: text, model: selectedModel, length: lengths[length], max_papers: paperCount, max_revisions: revisions,
-        source_ids: ready.map((s) => s.paperId!), only_mine: ownSourcesOnly && ready.length > 0,
+        source_ids: ready.map((s) => s.paperId!), only_mine: ownSourcesOnly && ready.length > 0, fresh,
       }));
     } catch (e) {
       setRunNotice(`The research could not be started: ${(e as Error).message}`);
@@ -754,6 +755,7 @@ export default function App() {
                 <div><button onClick={() => setPaperCount(Math.max(3, paperCount - 1))} disabled={paperCount <= 3} aria-label="Fewer papers">−</button><b>{paperCount}</b><button onClick={() => setPaperCount(Math.min(12, paperCount + 1))} disabled={paperCount >= 12} aria-label="More papers">+</button></div></div>
               <div className="rm-stepper"><span className="rm-tile small green"><Icon name="shield" size={14}/></span><span><strong>Critic revisions</strong><small>0 to 3</small></span>
                 <div><button onClick={() => setRevisions(Math.max(0, revisions - 1))} disabled={revisions <= 0} aria-label="Fewer revisions">−</button><b>{revisions}</b><button onClick={() => setRevisions(Math.min(3, revisions + 1))} disabled={revisions >= 3} aria-label="More revisions">+</button></div></div>
+              <label className="rm-toggle-row rm-fresh"><span><strong>Fresh answers</strong><small>Ask the models again instead of reusing answers saved from an earlier run of the same question. Slower and uses quota.</small></span><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)}/><i/></label>
               <p className="rm-label">What happens next</p>
               <ol className="rm-agent-list">{AGENTS.map((agent, i) => <li key={agent.name}><AgentIcon index={i} size={30}/><strong>{agent.name}</strong><small>{agent.does}</small></li>)}</ol>
             </div>

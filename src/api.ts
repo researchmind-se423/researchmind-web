@@ -86,7 +86,7 @@ export const api = {
   rename: (id: string, title: string) => call(`/runs/${encodeURIComponent(id)}/rename`, json("POST", { title })),
   remove: (id: string) => call(`/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   research: (body: { question: string; model: string; length: string; max_papers: number; max_revisions: number;
-    source_ids: string[]; only_mine: boolean }) => call<{ job_id: string }>("/research", json("POST", body)),
+    source_ids: string[]; only_mine: boolean; fresh: boolean }) => call<{ job_id: string }>("/research", json("POST", body)),
   job: (id: string) => call<Job>(`/jobs/${id}`),
   activeJob: () => call<{ job: Job | null }>("/jobs/active"),
   ask: (id: string, text: string, model: string) =>
