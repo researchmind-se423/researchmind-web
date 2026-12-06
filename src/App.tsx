@@ -676,7 +676,7 @@ export default function App() {
                     <span><span className="rm-tile small cyan"><Icon name="search" size={13}/></span><b>{run.metrics.found}</b> found · {run.metrics.selected} selected</span>
                     <span><span className="rm-tile small orange"><Icon name="layers" size={13}/></span><b>{run.metrics.full_text}/{run.metrics.selected}</b> full text</span>
                     <span><span className="rm-tile small green"><Icon name="shield" size={13}/></span><b>{run.metrics.claims ? `${run.metrics.supported}/${run.metrics.claims}` : "–"}</b> claims supported</span>
-                    <span><span className="rm-tile small purple"><Icon name="pen" size={13}/></span><b>{run.metrics.revisions}</b> of {run.metrics.max_revisions} revisions</span>
+                    <span><span className="rm-tile small purple"><Icon name="pen" size={13}/></span><b>{run.metrics.revisions}</b>{run.metrics.max_revisions != null ? ` of ${run.metrics.max_revisions}` : ""} {run.metrics.revisions === 1 && run.metrics.max_revisions == null ? "revision" : "revisions"}</span>
                     <span><span className="rm-tile small blue"><Icon name="clock" size={13}/></span><b>{run.metrics.time}</b></span>
                   </div>
                   <nav className="rm-tabs">{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>

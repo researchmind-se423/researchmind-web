@@ -30,7 +30,7 @@ export type Run = {
   elapsed: string; agents: Agent[];
   metrics: {
     found: number; selected: number; full_text: number; passages: number; supported: number; claims: number;
-    supported_pct: number; revisions: number; max_revisions: number; time: string; words: number; mine: number;
+    supported_pct: number; revisions: number; max_revisions: number | null; time: string; words: number; mine: number;
   };
   summary: { title: string; paragraphs: string[] }[];
   papers: Paper[];
