@@ -1,21 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, waitForJob, type Agent, type Message, type Model, type Run, type RunSummary } from "./api";
 
 type IconName =
-  | "spark"
-  | "search"
-  | "settings"
-  | "download"
-  | "file"
-  | "chevron"
-  | "external"
-  | "check"
-  | "clock"
-  | "book"
-  | "filter"
-  | "copy"
-  | "arrow"
-  | "sidebar";
+  | "spark" | "search" | "settings" | "download" | "file" | "chevron" | "external" | "check" | "clock" | "book"
+  | "filter" | "copy" | "arrow" | "sidebar" | "plus" | "send" | "link" | "plan" | "layers" | "eye" | "columns"
+  | "pen" | "shield" | "more" | "close" | "refresh";
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
@@ -33,6 +22,18 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
     copy: <><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></>,
     arrow: <><path d="M5 12h14"/><path d="m15 8 4 4-4 4"/></>,
     sidebar: <><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></>,
+    plus: <path d="M12 5v14M5 12h14"/>,
+    send: <><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></>,
+    link: <><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></>,
+    plan: <><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></>,
+    layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></>,
+    eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></>,
+    columns: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></>,
+    pen: <><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13 7 4 4"/></>,
+    shield: <><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></>,
+    more: <><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></>,
+    close: <path d="M6 6l12 12M18 6 6 18"/>,
+    refresh: <><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -42,24 +43,47 @@ const examples = [
   "What retrieval-augmented generation methods reduce hallucination in LLMs?",
   "How are graph neural networks applied to traffic forecasting?",
 ];
+const exampleTopics = [
+  { tag: "Medical imaging", color: "blue", icon: "eye" as IconName },
+  { tag: "Language models", color: "purple", icon: "spark" as IconName },
+  { tag: "Graph learning", color: "green", icon: "layers" as IconName },
+];
 
-// Node colour per agent, in pipeline order (as in the design).
-const tones = ["violet", "blue", "cyan", "amber", "pink", "violet", "green"];
+// Each agent has its own icon and colour, like the output types in NotebookLM's Studio.
+const AGENTS: { name: string; icon: IconName; color: string; does: string }[] = [
+  { name: "Planner", icon: "plan", color: "blue", does: "Plans the searches" },
+  { name: "Search", icon: "search", color: "cyan", does: "Finds and ranks papers" },
+  { name: "Ingest", icon: "layers", color: "orange", does: "Reads the full texts" },
+  { name: "Reader", icon: "eye", color: "yellow", does: "Extracts the evidence" },
+  { name: "Comparison", icon: "columns", color: "pink", does: "Compares the papers" },
+  { name: "Writer", icon: "pen", color: "purple", does: "Writes a cited summary" },
+  { name: "Critic", icon: "shield", color: "green", does: "Verifies every claim" },
+];
+const topicColors = ["blue", "green", "pink", "purple", "cyan", "yellow", "orange"];
+const topicIcons: IconName[] = ["book", "spark", "layers", "eye", "columns", "search", "shield"];
+const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
 const tabs = ["Summary", "Papers", "Comparison", "Verification", "Reader details", "Run log"];
+const tabIcons: Record<string, IconName> = { Summary: "pen", Papers: "book", Comparison: "columns", Verification: "shield", "Reader details": "eye", "Run log": "clock" };
 const lengths = { Short: "short", Medium: "medium", Long: "long" } as const;
 type LengthName = keyof typeof lengths;
+const lengthInfo: Record<LengthName, { words: string; icon: IconName; color: string }> = {
+  Short: { words: "~300 words", icon: "plan", color: "blue" },
+  Medium: { words: "~600 words", icon: "book", color: "green" },
+  Long: { words: "~1,000 words", icon: "layers", color: "purple" },
+};
 
 type SourceStatus = "processing" | "ready" | "failed";
 type UserSource = { id: string; paperId?: string; title: string; kind: "PDF" | "Link"; status: SourceStatus };
 type ActiveJob = { kind: "research" | "sources"; question: string; agents: Agent[]; elapsed: string };
 
-const blankAgents: Agent[] = ["Planner", "Search", "Ingest", "Reader", "Comparison", "Writer", "Critic"].map((name, i) => ({
+const blankAgents: Agent[] = AGENTS.map(({ name }, i) => ({
   id: name.toLowerCase(), name, status: i === 0 ? "running" : "waiting", detail: "", warning: "", time: "",
 }));
 
 function StatusPill({ children, status = "supported" }: { children: React.ReactNode; status?: "supported" | "partial" | "unsupported" }) {
-  return <span className={`status-pill ${status}`}>
-    {status === "supported" ? <Icon name="check" size={13}/> : <span className="status-symbol">{status === "partial" ? "!" : "×"}</span>}
+  return <span className={`rm-status ${status}`}>
+    {status === "supported" ? <Icon name="check" size={13}/> : <b>{status === "partial" ? "!" : "×"}</b>}
     {children}
   </span>;
 }
@@ -73,7 +97,7 @@ function download(url: string) {
   link.remove();
 }
 
-/** Text with [n] citations turned into clickable citation marks. */
+/** Text with [n] citations turned into clickable citation badges. */
 function Cited({ text, onCite }: { text: string; onCite?: (n: number) => void }) {
   return <>{text.split(/(\[\d+\])/).map((part, i) => {
     const m = /^\[(\d+)\]$/.exec(part);
@@ -81,56 +105,72 @@ function Cited({ text, onCite }: { text: string; onCite?: (n: number) => void })
   })}</>;
 }
 
-function ResearchComposer({
-  value, setValue, onSubmit, placeholder, sources, onRemoveSource, onPdf, link, setLink, onAddLink,
-  models, selectedModel, onSelectModel, disabled, settingsAction,
-  ownSourcesOnly, setOwnSourcesOnly,
+function Citation({ n, onCite }: { n: number; onCite?: (n: number) => void }) {
+  return <button className="rm-cite" title={`View paper ${n}`} onClick={() => onCite?.(n)}>{n}</button>;
+}
+
+function AgentIcon({ index, size = 34, done }: { index: number; size?: number; done?: boolean }) {
+  const agent = AGENTS[index];
+  return <span className={`rm-tile ${agent.color}`} style={{ width: size, height: size }}>
+    <Icon name={done ? "check" : agent.icon} size={Math.round(size * 0.5)}/>
+  </span>;
+}
+
+/** The seven agents with their state; used in the Sources panel and while a research runs. */
+function AgentTimeline({ agents, compact }: { agents: Agent[]; compact?: boolean }) {
+  return <ol className={`rm-timeline ${compact ? "compact" : ""}`}>
+    {agents.map((agent, i) => {
+      const done = agent.status === "done";
+      const current = agent.status === "running";
+      return <li key={agent.id} className={done ? "done" : current ? "current" : "waiting"}>
+        <AgentIcon index={i} size={compact ? 30 : 40}/>
+        <div>
+          <strong>{agent.name}</strong>
+          <span>{current ? `${AGENTS[i].does}…` : done ? (agent.detail || AGENTS[i].does) : AGENTS[i].does}</span>
+          {done && agent.warning && <em>{agent.warning}</em>}
+        </div>
+        <small className="rm-timeline-state">{done ? <><Icon name="check" size={12}/>{agent.time}</> : current ? <><i className="rm-spinner"/>Running</> : "Waiting"}</small>
+      </li>;
+    })}
+  </ol>;
+}
+
+function Composer({
+  value, setValue, onSubmit, placeholder, models, selectedModel, onSelectModel, disabled, hint,
 }: {
   value: string; setValue: (value: string) => void; onSubmit: () => void; placeholder: string;
-  sources: UserSource[]; onRemoveSource: (id: string) => void; onPdf: (event: React.ChangeEvent<HTMLInputElement>) => void;
-  link: string; setLink: (value: string) => void; onAddLink: () => void; models: Model[]; selectedModel: string;
-  onSelectModel: (model: string) => void; disabled?: boolean;
-  settingsAction?: { open: boolean; toggle: () => void };
-  ownSourcesOnly?: boolean; setOwnSourcesOnly?: (value: boolean) => void;
+  models: Model[]; selectedModel: string; onSelectModel: (model: string) => void; disabled?: boolean; hint?: string;
 }) {
-  const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
-  const [linkOpen, setLinkOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
   const current = models.find((model) => model.id === selectedModel);
-  return <div className="shared-composer-wrap">
-    <div className="shared-composer">
-      {sources.length > 0 && <div className="composer-source-chips">{sources.map((source) => <span className="composer-source-chip" key={source.id}>
-        <Icon name={source.kind === "PDF" ? "file" : "external"} size={12}/><b title={source.title}>{source.title}</b>
-        <small className={source.status}>{source.status}</small>
-        <button onClick={() => onRemoveSource(source.id)} aria-label={`Remove ${source.title}`}>×</button>
-      </span>)}</div>}
-      <textarea value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); onSubmit(); } }} placeholder={placeholder}/>
-      <div className="shared-composer-actions">
-        <div className="add-source-wrap">
-          <button className={sourceMenuOpen ? "add-source-button active" : "add-source-button"} onClick={() => { setSourceMenuOpen(!sourceMenuOpen); setModelOpen(false); }}><span>+</span> Add source</button>
-          {sourceMenuOpen && <div className="source-popover">
-            <label><Icon name="file" size={15}/><span><strong>Upload PDF</strong><small>Add one or more papers</small></span><input type="file" accept=".pdf,application/pdf" multiple onChange={(event) => { onPdf(event); setSourceMenuOpen(false); }}/></label>
-            <button onClick={() => setLinkOpen(!linkOpen)}><Icon name="external" size={15}/><span><strong>Add link</strong><small>arXiv, DOI, or PDF URL</small></span></button>
-            {linkOpen && <div className="popover-link-input"><input autoFocus value={link} onChange={(event) => setLink(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && link.trim()) { onAddLink(); setSourceMenuOpen(false); setLinkOpen(false); } }} placeholder="Paste a paper link…"/><button disabled={!link.trim()} onClick={() => { onAddLink(); setSourceMenuOpen(false); setLinkOpen(false); }}>Add</button></div>}
-            {setOwnSourcesOnly && <label className="popover-source-only"><input type="checkbox" checked={ownSourcesOnly} onChange={(event) => setOwnSourcesOnly(event.target.checked)}/><span/> Use only my sources</label>}
-          </div>}
-        </div>
-        {settingsAction && <button className={settingsAction.open ? "composer-settings-button active" : "composer-settings-button"} onClick={settingsAction.toggle}><Icon name="settings" size={15}/> Settings</button>}
-        <div className="composer-model-wrap">
-          <button className="model-select-button" onClick={() => { setModelOpen(!modelOpen); setSourceMenuOpen(false); }}><span className="model-dot"/>{current?.short ?? "Model"}<Icon name="chevron" size={13}/></button>
-          {modelOpen && <div className="model-menu">
-            <div className="model-menu-head"><strong>Choose a model</strong><span>Automatic failover is on</span></div>
-            {models.map((model) => {
-              const unavailable = !model.has_key || model.remaining <= 0;
-              return <button key={model.id} disabled={unavailable} className={selectedModel === model.id ? "selected" : ""} onClick={() => { onSelectModel(model.id); setModelOpen(false); }}>
-                <span className="model-radio"/><div><strong>{model.name}{model.id === "gemini-flash" && <em>DEFAULT</em>}</strong><small>{model.about}</small></div>
-                <span className={`quota ${unavailable ? "empty" : ""}`}>{model.has_key ? <><b>{model.remaining}</b> / {model.limit} left</> : "No API key"}</span>
-              </button>;
-            })}
-          </div>}
-        </div>
-        <button className="composer-submit" onClick={onSubmit} disabled={!value.trim() || disabled} aria-label="Send"><Icon name="arrow" size={18}/></button>
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [value]);
+  const canSend = Boolean(value.trim()) && !disabled;
+  return <div className="rm-composer">
+    <textarea ref={area} rows={1} value={value} onChange={(event) => setValue(event.target.value)}
+      onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (canSend) onSubmit(); } }} placeholder={placeholder}/>
+    <div className="rm-composer-side">
+      {hint && <span className="rm-composer-hint">{hint}</span>}
+      <div className="rm-model">
+        <button className="rm-model-button" onClick={() => setModelOpen(!modelOpen)}><span className="rm-dot"/>{current?.short ?? "Model"}<Icon name="chevron" size={14}/></button>
+        {modelOpen && <div className="rm-popover rm-model-menu">
+          <div className="rm-popover-head"><strong>Model</strong><span>Falls back automatically when a quota runs out</span></div>
+          {models.map((model) => {
+            const unavailable = !model.has_key || model.remaining <= 0;
+            return <button key={model.id} disabled={unavailable} className={selectedModel === model.id ? "selected" : ""} onClick={() => { onSelectModel(model.id); setModelOpen(false); }}>
+              <span className="rm-radio"/>
+              <span className="rm-model-text"><strong>{model.name}</strong><small>{model.about}</small></span>
+              <span className={`rm-quota ${unavailable ? "empty" : ""}`}>{model.has_key ? `${model.remaining}/${model.limit}` : "No key"}</span>
+            </button>;
+          })}
+        </div>}
       </div>
+      <button className="rm-send" onClick={onSubmit} disabled={!canSend} aria-label="Send"><Icon name="send" size={18}/></button>
     </div>
   </div>;
 }
@@ -385,159 +425,185 @@ export default function App() {
   const headerModel = running ? currentModel?.name : run?.model_name;
   const paperCountNow = run?.papers.length ?? 0;
   const showChat = !running && Boolean(run);
-  const addSourceBlock = (
-                    <div className="nb-add-source">
-                      <button className={addOpen ? "active" : ""} onClick={() => setAddOpen(!addOpen)}><span>+</span> Add source</button>
-                      {addOpen && <div className="nb-add-menu">
-                        <label><Icon name="file" size={14}/> Upload PDF<input type="file" accept=".pdf,application/pdf" multiple onChange={(event) => { addPdf(event); setAddOpen(false); }}/></label>
-                        <div><input value={sourceLink} onChange={(event) => setSourceLink(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && sourceLink.trim()) { addLinkSource(); setAddOpen(false); } }} placeholder="arXiv, DOI or PDF link…"/><button disabled={!sourceLink.trim()} onClick={() => { addLinkSource(); setAddOpen(false); }}>Add</button></div>
-                      </div>}
-                    </div>
-  );
+  const readySources = sources.filter((s) => s.status === "ready");
+  const notice = runNotice && <div className="rm-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")} aria-label="Dismiss"><Icon name="close" size={14}/></button></div>;
+
+  // Upload and link controls of the Sources panel (NotebookLM's "Add source" and web search box).
+  const addSources = <>
+    <label className="rm-pill-button full"><Icon name="plus" size={16}/> Add PDF<input type="file" accept=".pdf,application/pdf" multiple onChange={addPdf}/></label>
+    <div className="rm-linkbox">
+      <input value={sourceLink} onChange={(event) => setSourceLink(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && sourceLink.trim()) addLinkSource(); }} placeholder="Paste an arXiv, DOI or PDF link"/>
+      <div><span className="rm-chip"><Icon name="link" size={14}/> Link</span><button onClick={addLinkSource} disabled={!sourceLink.trim()} aria-label="Add link"><Icon name="arrow" size={16}/></button></div>
+    </div>
+  </>;
+  const pendingSources = sources.map((source) => <div className={`rm-source-row pending ${source.status}`} key={source.id}>
+    <span className={`rm-tile small ${source.status === "failed" ? "red" : "blue"}`}><Icon name={source.kind === "PDF" ? "file" : "link"} size={14}/></span>
+    <span className="rm-source-title" title={source.title}>{source.title}</span>
+    <small>{source.status === "processing" ? <i className="rm-spinner"/> : source.status}</small>
+    {source.status !== "processing" && <button onClick={() => removeSource(source.id)} aria-label={`Remove ${source.title}`}><Icon name="close" size={13}/></button>}
+  </div>);
+
+  const panelHead = (title: string, icon: IconName, extra?: React.ReactNode, onCollapse?: () => void) => <div className="rm-panel-head">
+    <h2>{title}</h2>{extra}
+    {onCollapse && <button className="rm-icon-button" onClick={onCollapse} title={`Collapse ${title.toLowerCase()}`} aria-label={`Collapse ${title.toLowerCase()}`}><Icon name="sidebar" size={18}/></button>}
+    {!onCollapse && <span className="rm-panel-icon"><Icon name={icon} size={16}/></span>}
+  </div>;
+  const rail = (title: string, open: () => void) => <aside className="rm-panel rm-rail"><button className="rm-icon-button" onClick={open} title={`Show ${title.toLowerCase()}`} aria-label={`Show ${title.toLowerCase()}`}><Icon name="sidebar" size={18}/></button><span>{title}</span></aside>;
+
+  const inNotebook = page === "research" && selectedSession !== null;
+  const notebookTitle = selectedSession === "__draft" ? "New research" : headerQuestion;
 
   return (
-    <div className="chat-app nb-app">
-      <header className="topbar">
-        <button className="brand topbar-brand" onClick={newResearch} title="Home">
-          <div className="brand-mark"><Icon name="spark" size={18}/></div>
-          <span>Research<span>Mind</span></span>
+    <div className="rm-app">
+      <header className="rm-topbar">
+        <button className="rm-brand" onClick={newResearch} title="Home">
+          <span className="rm-brand-mark"><Icon name="spark" size={18}/></span>
+          {inNotebook ? <span className="rm-brand-title" title={notebookTitle}>{notebookTitle || "Research"}</span> : <span className="rm-brand-name">ResearchMind</span>}
         </button>
-        <div className="topbar-actions">
-          <button className={`topbar-link ${page === "how" ? "active" : ""}`} onClick={() => setPage("how")}><Icon name="book" size={14}/> How it works</button>
-          <span className="topbar-model" title={currentModel ? (currentModel.has_key ? `${currentModel.remaining} requests left today` : "No API key") : ""}><span className="model-dot"/>{currentModel?.short ?? "…"}{currentModel?.has_key && <small>{currentModel.remaining} left</small>}</span>
-          <button className="topbar-new" onClick={() => startDraft()}><span>+</span> New research</button>
+        <div className="rm-topbar-actions">
+          <button className={`rm-text-button ${page === "how" ? "active" : ""}`} onClick={() => setPage("how")}><Icon name="book" size={16}/> How it works</button>
+          <span className="rm-model-badge" title={currentModel ? (currentModel.has_key ? `${currentModel.remaining} requests left today` : "No API key") : ""}><span className="rm-dot"/>{currentModel?.short ?? "…"}{currentModel?.has_key && <small>{currentModel.remaining} left</small>}</span>
+          <button className="rm-filled-button" onClick={() => startDraft()}><Icon name="plus" size={18}/> New research</button>
         </div>
       </header>
 
-      <main className="chat-main">
-        {page === "how" ? <HowItWorks onStart={() => startDraft()}/> : selectedSession === null ? (
-          <section className="nb-home">
-            <div className="nb-home-head">
-              <h1>Welcome to Research<span>Mind</span></h1>
-              <p>Seven agents find, read, compare and verify the scientific literature for your question.</p>
-            </div>
-            {runNotice && <div className="run-notice new-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
-            <div className="recent-head"><h2>Recent research</h2>{sessions.length > 0 && <div className="recent-search"><Icon name="search" size={14}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search past research"/></div>}</div>
-            <div className="recent-grid">
-              <button className="recent-create" onClick={() => startDraft()}><span>+</span><strong>Create new research</strong></button>
-              {filteredSessions.map((session) => <div className="recent-card" key={session.id}>
-                <button className="recent-open" onClick={() => openRun(session)} title={session.question}>
-                  <span className="recent-icon"><Icon name="book" size={15}/></span>
-                  <strong>{session.question}</strong>
-                  <small>{session.group} · {session.date} · {session.papers} papers{session.model_short && <em>{session.model_short}</em>}</small>
-                </button>
-                <button className="recent-menu-trigger" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}>⋯</button>
-                {openMenu === session.id && <div className="session-menu recent-menu"><button onClick={() => renameSession(session)}>Rename</button><button className="delete" onClick={() => deleteSession(session)}>Delete</button></div>}
-              </div>)}
-            </div>
-            {sessionSearch && filteredSessions.length === 0 && <p className="recent-empty">No research matches “{sessionSearch}”.</p>}
-            <div className="recent-head nb-examples-head"><h2>Try an example</h2></div>
-            <div className="nb-example-grid">{examples.map((example, i) => <button key={example} onClick={() => startDraft(example)}>
-              <span className={`nb-example-tag ${["violet", "blue", "green"][i]}`}>{["Medical imaging", "Language models", "Graph learning"][i]}</span>
-              <strong>{example}</strong><small>Start with this question <Icon name="arrow" size={12}/></small>
+      {page === "how" ? <HowItWorks onStart={() => startDraft()}/> : selectedSession === null ? (
+        <main className="rm-home">
+          {notice}
+          <section>
+            <div className="rm-section-head"><h2>Start from an example</h2></div>
+            <div className="rm-featured">{examples.map((example, i) => <button key={example} className={`rm-featured-card ${exampleTopics[i].color}`} onClick={() => startDraft(example)}>
+              <span className="rm-featured-tag"><Icon name={exampleTopics[i].icon} size={14}/>{exampleTopics[i].tag}</span>
+              <strong>{example}</strong>
+              <small>Start with this question <Icon name="arrow" size={14}/></small>
             </button>)}</div>
           </section>
-        ) : selectedSession === "__draft" ? (
-          <div className="report-shell nb-shell">
-            <section className="nb-grid" style={{ gridTemplateColumns: "290px minmax(0, 1fr) 320px" }}>
-              <aside className="nb-panel nb-sources">
-                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="book" size={14}/></span><h2>Sources</h2>{sources.length > 0 && <small>{sources.length}</small>}</div>
-                <div className="nb-body">
-                  {addSourceBlock}
-                  {sources.map((source) => <div className={`nb-pending ${source.status}`} key={source.id}><Icon name={source.kind === "PDF" ? "file" : "external"} size={13}/><span title={source.title}>{source.title}</span><small>{source.status}</small><button onClick={() => removeSource(source.id)} aria-label={`Remove ${source.title}`}>×</button></div>)}
-                  {sources.some((s) => s.status === "ready") && <label className="nb-only-mine"><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><span><strong>Use only my sources</strong><small>Skip the literature search</small></span></label>}
-                  {sources.length === 0 && <div className="nb-sources-empty"><span><Icon name="file" size={18}/></span><strong>Your sources appear here</strong><p>Add PDFs or arXiv, DOI and PDF links. The agents also search OpenAlex, Semantic Scholar and arXiv for you.</p></div>}
-                </div>
-              </aside>
-
-              <section className="nb-panel nb-draft">
-                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="spark" size={14}/></span><h2>New research</h2></div>
-                <div className="nb-body nb-draft-body">
-                  <div className="new-research-mark"><Icon name="spark" size={26}/></div>
-                  <h1>What would you like to explore?</h1>
-                  <p>Ask a research question. The report opens here once every claim has been checked against its sources.</p>
-                  {runNotice && <div className="run-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
-                  <div className="nb-chips">{examples.map((example) => <button key={example} onClick={() => setQuestion(example)}>{example}</button>)}</div>
-                </div>
-                <div className="nb-draft-composer">
-                  <ResearchComposer
-                    value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question…"
-                    sources={[]} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
-                    models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}
-                    disabled={sources.some((s) => s.status === "processing")}
-                  />
-                </div>
-              </section>
-
-              <aside className="nb-panel nb-studio">
-                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="settings" size={14}/></span><h2>Studio</h2></div>
-                <div className="nb-body">
-                  <p className="nb-studio-label">Report length</p>
-                  <div className="nb-length">{(Object.keys(lengths) as LengthName[]).map((x) => <button className={length === x ? "selected" : ""} onClick={() => setLength(x)} key={x}><strong>{x}</strong><small>{x === "Short" ? "~300 words" : x === "Medium" ? "~600 words" : "~1,000 words"}</small></button>)}</div>
-                  <div className="nb-range"><p className="nb-studio-label">Papers to read <b>{paperCount}</b></p><input type="range" min="3" max="12" value={paperCount} onChange={(e) => setPaperCount(+e.target.value)}/><div className="range-labels"><span>3</span><span>12</span></div></div>
-                  <div className="nb-range"><p className="nb-studio-label">Critic revisions <b>{revisions}</b></p><input type="range" min="0" max="3" value={revisions} onChange={(e) => setRevisions(+e.target.value)}/><div className="range-labels"><span>0</span><span>3</span></div></div>
-                  <p className="nb-studio-label">What happens next</p>
-                  <ol className="nb-steps">{blankAgents.map((agent, i) => <li key={agent.id}><span className={`agent-node ${tones[i]}`}>{i + 1}</span><strong>{agent.name}</strong><small>{["plans the searches", "finds and ranks papers", "reads the full texts", "extracts the evidence", "compares the papers", "writes a cited summary", "verifies every claim"][i]}</small></li>)}</ol>
-                </div>
-              </aside>
-            </section>
-          </div>
-        ) : (
-          <div className="report-shell nb-shell">
-            {runNotice && <div className="run-notice"><Icon name="spark" size={16}/><span>{runNotice}</span><button onClick={() => setRunNotice("")}>×</button></div>}
-            <section className="nb-grid" style={{ gridTemplateColumns: `${leftOpen ? "290px" : "46px"} minmax(0, 1fr)${showChat ? (rightOpen ? " 350px" : " 46px") : ""}` }}>
-              {leftOpen ? <aside className="nb-panel nb-sources">
-                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="book" size={14}/></span><h2>Sources</h2>{run && !running && <small>{run.papers.length}</small>}<button className="nb-collapse" onClick={() => setLeftOpen(false)} title="Collapse sources" aria-label="Collapse sources"><Icon name="sidebar" size={16}/></button></div>
-                <div className="nb-body">
-                  <button className={`nb-pipeline-row ${running ? "running" : ""}`} onClick={() => setPipelineOpen(!pipelineOpen)}>
-                    <span className="nb-pipeline-icon">{running ? <span className="pulse"/> : <Icon name="check" size={13}/>}</span>
-                    <span><strong>{running ? "Research in progress" : "Research complete"}</strong><small>{progress}/7 agents · {totalTime}</small></span>
-                    <Icon name="chevron" size={14}/>
+          <section>
+            <div className="rm-section-head"><h2>Recent research</h2>{sessions.length > 0 && <label className="rm-search"><Icon name="search" size={16}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search research"/></label>}</div>
+            <div className="rm-card-grid">
+              <button className="rm-create-card" onClick={() => startDraft()}><span><Icon name="plus" size={30}/></span><strong>Create new research</strong></button>
+              {filteredSessions.map((session) => {
+                const h = hash(session.question);
+                return <div className="rm-research-card" key={session.id}>
+                  <button className="rm-research-open" onClick={() => openRun(session)} title={session.question}>
+                    <span className={`rm-tile ${topicColors[h % topicColors.length]}`}><Icon name={topicIcons[h % topicIcons.length]} size={20}/></span>
+                    <strong>{session.question}</strong>
+                    <small>{session.group === "Today" || session.group === "Yesterday" ? session.group : session.group} · {session.date} · {session.papers} papers</small>
                   </button>
-                  {running && <div className="progress-track nb-progress"><div style={{ width: `${progressPercent}%` }}/></div>}
-                  {(pipelineOpen || running) && <div className="agent-list nb-agents">
-                    {pipelineAgents.map((agent, i) => {
-                      const done = agent.status === "done";
-                      const current = agent.status === "running";
-                      return <div className={`agent ${done ? "done" : ""} ${current ? "current" : ""}`} key={agent.id}>
-                        <div className={`agent-node ${tones[i]}`}>{done ? <Icon name="check" size={14}/> : current ? <span className="pulse"/> : i + 1}</div>
-                        <div><strong>{agent.name}<em className={`agent-state ${done ? "done" : current ? "running" : ""}`}>{done ? "Done" : current ? "Running" : "Waiting"}</em></strong><span>{current ? "Working on this stage…" : done ? agent.detail : "Queued for processing"}</span>{done && agent.warning && <span className="agent-warning">! {agent.warning}</span>}</div>
-                        {(done || current) && <span className="agent-time">{done ? agent.time : "…"}</span>}
-                      </div>;
-                    })}
-                  </div>}
-                  {run && !running && <>
-                    {addSourceBlock}
-                    {sources.map((source) => <div className={`nb-pending ${source.status}`} key={source.id}><Icon name={source.kind === "PDF" ? "file" : "external"} size={13}/><span>{source.title}</span><small>{source.status}</small></div>)}
-                    <ul className="nb-source-list">{run.papers.map((paper) => <li key={paper.id}>
-                      <button className={activeTab === "Papers" && expandedPaper === paper.n ? "active" : ""} onClick={() => showPaper(paper.n)} title={paper.title}>
-                        <span className="nb-num">{paper.n}</span>
-                        <span className="nb-source-text"><strong>{paper.title}</strong><small>{[paper.authors, paper.year].filter(Boolean).join(" · ")}</small></span>
-                        {paper.mine && <em>Yours</em>}
-                      </button>
-                    </li>)}</ul>
-                  </>}
-                </div>
-              </aside> : <aside className="nb-panel nb-rail"><button onClick={() => setLeftOpen(true)} title="Show sources" aria-label="Show sources"><Icon name="sidebar" size={16}/></button><span>Sources</span></aside>}
+                  <button className="rm-icon-button rm-card-menu" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}><Icon name="more" size={18}/></button>
+                  {openMenu === session.id && <div className="rm-popover rm-card-popover"><button onClick={() => renameSession(session)}>Rename</button><button className="danger" onClick={() => deleteSession(session)}>Delete</button></div>}
+                </div>;
+              })}
+            </div>
+            {sessionSearch && filteredSessions.length === 0 && <p className="rm-empty-line">No research matches “{sessionSearch}”.</p>}
+          </section>
+        </main>
+      ) : selectedSession === "__draft" ? (
+        <main className="rm-notebook" style={{ gridTemplateColumns: "minmax(300px, 0.9fr) minmax(0, 2fr) minmax(300px, 0.9fr)" }}>
+          <aside className="rm-panel">
+            {panelHead("Sources", "book", sources.length > 0 ? <span className="rm-count">{sources.length}</span> : undefined)}
+            <div className="rm-panel-body">
+              {addSources}
+              {pendingSources}
+              {readySources.length > 0 && <label className="rm-toggle-row"><span><strong>Use only my sources</strong><small>Skip the literature search</small></span><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><i/></label>}
+              {sources.length === 0 && <div className="rm-panel-empty"><span className="rm-tile blue"><Icon name="file" size={22}/></span><strong>Your sources appear here</strong><p>Add PDFs or paste arXiv, DOI and PDF links. The agents also search OpenAlex, Semantic Scholar and arXiv for you.</p></div>}
+            </div>
+          </aside>
 
-              <section className="nb-panel nb-report">
-                <header className="nb-report-head">
-                  <div><p className="eyebrow">RESEARCH REPORT</p><h1>{headerQuestion || "Loading…"}</h1><span className="nb-meta"><Icon name="clock" size={12}/> {running ? "Running" : "Saved automatically"}{headerModel && <><i/><b className="report-model"><span className="model-dot"/>{headerModel}</b></>}{run?.updated && <><i/>Updated with your sources</>}</span></div>
-                  {run && !running && <div className="nb-exports"><button onClick={() => download(api.exportUrl(run.id, "md"))} title="Download Markdown"><Icon name="download" size={14}/> MD</button><button onClick={() => download(api.exportUrl(run.id, "bib"))} title="Download BibTeX"><Icon name="book" size={14}/> BibTeX</button><button className="primary" onClick={() => download(api.exportUrl(run.id, "pdf"))} title="Download PDF"><Icon name="file" size={14}/> PDF</button></div>}
-                </header>
-                {running || !run ? <div className="nb-body waiting-card">
-                  <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>{running ? "The agents are working on your question" : "Loading the research…"}</strong><p>{running ? "The report opens here once the Critic has verified every claim. This usually takes 1–3 minutes." : ""}</p></div>
-                </div> : <>
-                  <div className="nb-stats">
-                    <span><Icon name="search" size={13}/><b>{run.metrics.found}</b> found · {run.metrics.selected} selected</span>
-                    <span><Icon name="book" size={13}/><b>{run.metrics.full_text}/{run.metrics.selected}</b> full text</span>
-                    <span className="good"><Icon name="check" size={13}/><b>{run.metrics.claims ? `${run.metrics.supported}/${run.metrics.claims}` : "–"}</b> claims supported</span>
-                    <span><Icon name="spark" size={13}/><b>{run.metrics.revisions}</b> of {run.metrics.max_revisions} revisions</span>
-                    <span><Icon name="clock" size={13}/><b>{run.metrics.time}</b></span>
+          <section className="rm-center">
+            <div className="rm-center-scroll">
+              <div className="rm-center-inner rm-draft">
+                <span className="rm-tile blue big"><Icon name="spark" size={30}/></span>
+                <h1>What would you like to explore?</h1>
+                <p className="rm-lead">Ask a research question. Seven agents find, read, compare and verify the literature, and the report opens here.</p>
+                {notice}
+                <div className="rm-suggestions">{examples.map((example, i) => <button key={example} onClick={() => setQuestion(example)}><span className={`rm-tile small ${exampleTopics[i].color}`}><Icon name={exampleTopics[i].icon} size={14}/></span>{example}</button>)}</div>
+              </div>
+            </div>
+            <div className="rm-center-composer">
+              <Composer value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question…"
+                models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}
+                disabled={sources.some((s) => s.status === "processing")} hint={readySources.length ? `${readySources.length} of your sources` : undefined}/>
+              <p className="rm-disclaimer">Every claim in the report is checked against its source passages by the Critic agent.</p>
+            </div>
+          </section>
+
+          <aside className="rm-panel">
+            {panelHead("Studio", "settings")}
+            <div className="rm-panel-body">
+              <p className="rm-label">Report length</p>
+              <div className="rm-studio-grid three">{(Object.keys(lengths) as LengthName[]).map((x) => <button key={x} className={`rm-studio-tile ${length === x ? "selected" : ""}`} onClick={() => setLength(x)}>
+                <span className={`rm-tile small ${lengthInfo[x].color}`}><Icon name={lengthInfo[x].icon} size={14}/></span><strong>{x}</strong><small>{lengthInfo[x].words}</small>
+              </button>)}</div>
+              <div className="rm-stepper"><span className="rm-tile small cyan"><Icon name="search" size={14}/></span><span><strong>Papers to read</strong><small>3 to 12</small></span>
+                <div><button onClick={() => setPaperCount(Math.max(3, paperCount - 1))} disabled={paperCount <= 3} aria-label="Fewer papers">−</button><b>{paperCount}</b><button onClick={() => setPaperCount(Math.min(12, paperCount + 1))} disabled={paperCount >= 12} aria-label="More papers">+</button></div></div>
+              <div className="rm-stepper"><span className="rm-tile small green"><Icon name="shield" size={14}/></span><span><strong>Critic revisions</strong><small>0 to 3</small></span>
+                <div><button onClick={() => setRevisions(Math.max(0, revisions - 1))} disabled={revisions <= 0} aria-label="Fewer revisions">−</button><b>{revisions}</b><button onClick={() => setRevisions(Math.min(3, revisions + 1))} disabled={revisions >= 3} aria-label="More revisions">+</button></div></div>
+              <p className="rm-label">What happens next</p>
+              <ol className="rm-agent-list">{AGENTS.map((agent, i) => <li key={agent.name}><AgentIcon index={i} size={30}/><strong>{agent.name}</strong><small>{agent.does}</small></li>)}</ol>
+            </div>
+          </aside>
+        </main>
+      ) : (
+        <main className="rm-notebook" style={{ gridTemplateColumns: `${leftOpen ? "minmax(280px, 0.8fr)" : "56px"} minmax(0, 2fr)${showChat ? (rightOpen ? " minmax(320px, 0.95fr)" : " 56px") : ""}` }}>
+          {leftOpen ? <aside className="rm-panel">
+            {panelHead("Sources", "book", run && !running ? <span className="rm-count">{run.papers.length}</span> : undefined, () => setLeftOpen(false))}
+            <div className="rm-panel-body">
+              {running ? <>
+                <div className="rm-panel-empty"><span className="rm-tile cyan"><i className="rm-spinner big"/></span><strong>Finding sources</strong><p>The papers appear here once the Search agent has ranked them.</p></div>
+              </> : run && <>
+                <button className={`rm-pipeline-row ${pipelineOpen ? "open" : ""}`} onClick={() => setPipelineOpen(!pipelineOpen)}>
+                  <span className="rm-tile small green"><Icon name="check" size={14}/></span>
+                  <span><strong>Research complete</strong><small>{progress}/7 agents · {totalTime}</small></span>
+                  <Icon name="chevron" size={16}/>
+                </button>
+                {pipelineOpen && <AgentTimeline agents={pipelineAgents} compact/>}
+                {addSources}
+                {pendingSources}
+                <div className="rm-source-list">{run.papers.map((paper) => <button key={paper.id} className={`rm-source-row ${activeTab === "Papers" && expandedPaper === paper.n ? "active" : ""}`} onClick={() => showPaper(paper.n)} title={paper.title}>
+                  <span className={`rm-num ${paper.mine ? "mine" : ""}`}>{paper.n}</span>
+                  <span className="rm-source-title">{paper.title}<small>{[paper.authors, paper.year].filter(Boolean).join(" · ")}</small></span>
+                  {paper.mine && <em className="rm-mini-badge">Yours</em>}
+                </button>)}</div>
+              </>}
+            </div>
+          </aside> : rail("Sources", () => setLeftOpen(true))}
+
+          <section className="rm-center">
+            <div className="rm-center-scroll">
+              <div className="rm-center-inner">
+                {notice}
+                {running ? <div className="rm-running">
+                  <span className="rm-tile blue big"><i className="rm-spinner big"/></span>
+                  <h1>{headerQuestion}</h1>
+                  <p className="rm-meta">Research in progress · {totalTime} · {headerModel}</p>
+                  <div className="rm-progress"><div style={{ width: `${Math.max(6, progressPercent)}%` }}/></div>
+                  <AgentTimeline agents={pipelineAgents}/>
+                  <p className="rm-disclaimer">This usually takes one to three minutes. The report opens here when the Critic has checked every claim.</p>
+                </div> : !run ? <div className="rm-loading"><i className="rm-spinner big"/>Loading the research…</div> : <>
+                  <header className="rm-report-head">
+                    <span className={`rm-tile big ${topicColors[hash(run.question) % topicColors.length]}`}><Icon name={topicIcons[hash(run.question) % topicIcons.length]} size={28}/></span>
+                    <h1>{run.question}</h1>
+                    <p className="rm-meta">{run.papers.length} papers · {run.metrics.words} words{run.model_name && <> · {run.model_name}</>}{run.updated && <> · Updated with your sources</>}</p>
+                    <div className="rm-report-actions">
+                      <button className="rm-pill-button" onClick={copySummary}><Icon name={copied ? "check" : "copy"} size={16}/>{copied ? "Copied" : "Copy"}</button>
+                      <button className="rm-pill-button" onClick={() => download(api.exportUrl(run.id, "md"))}><Icon name="download" size={16}/> Markdown</button>
+                      <button className="rm-pill-button" onClick={() => download(api.exportUrl(run.id, "bib"))}><Icon name="book" size={16}/> BibTeX</button>
+                      <button className="rm-filled-button" onClick={() => download(api.exportUrl(run.id, "pdf"))}><Icon name="file" size={16}/> PDF</button>
+                    </div>
+                  </header>
+                  <div className="rm-stats">
+                    <span><span className="rm-tile small cyan"><Icon name="search" size={13}/></span><b>{run.metrics.found}</b> found · {run.metrics.selected} selected</span>
+                    <span><span className="rm-tile small orange"><Icon name="layers" size={13}/></span><b>{run.metrics.full_text}/{run.metrics.selected}</b> full text</span>
+                    <span><span className="rm-tile small green"><Icon name="shield" size={13}/></span><b>{run.metrics.claims ? `${run.metrics.supported}/${run.metrics.claims}` : "–"}</b> claims supported</span>
+                    <span><span className="rm-tile small purple"><Icon name="pen" size={13}/></span><b>{run.metrics.revisions}</b> of {run.metrics.max_revisions} revisions</span>
+                    <span><span className="rm-tile small blue"><Icon name="clock" size={13}/></span><b>{run.metrics.time}</b></span>
                   </div>
-                  <nav className="tabs">{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}{tab === "Papers" && <span>{run.papers.length}</span>}{tab === "Verification" && <span className="verified-count">{run.metrics.claims}</span>}</button>)}</nav>
-                  <div className="nb-body tab-content">
-                    {activeTab === "Summary" && <Summary run={run} onCopy={copySummary} copied={copied} onCite={showPaper}/>}
+                  <nav className="rm-tabs">{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>
+                    <Icon name={tabIcons[tab]} size={15}/>{tab}{tab === "Papers" && <span>{run.papers.length}</span>}{tab === "Verification" && <span>{run.metrics.claims}</span>}
+                  </button>)}</nav>
+                  <div className="rm-tab-body">
+                    {activeTab === "Summary" && <Summary run={run} onCite={showPaper}/>}
                     {activeTab === "Papers" && <Papers papers={run.papers} expanded={expandedPaper} setExpanded={setExpandedPaper}/>}
                     {activeTab === "Comparison" && <Comparison data={run.comparison} onCite={showPaper}/>}
                     {activeTab === "Verification" && <Verification data={run.verification}/>}
@@ -545,38 +611,33 @@ export default function App() {
                     {activeTab === "Run log" && <RunLog rows={run.log}/>}
                   </div>
                 </>}
-              </section>
+              </div>
+            </div>
+          </section>
 
-              {showChat && run && (rightOpen ? <aside className="nb-panel nb-chat side-followup-panel">
-                <div className="nb-panel-head"><span className="nb-head-icon"><Icon name="spark" size={14}/></span><h2>Chat</h2><small>{paperCountNow} papers</small><button className="nb-collapse" onClick={() => setRightOpen(false)} title="Collapse chat" aria-label="Collapse chat"><Icon name="sidebar" size={16}/></button></div>
-                <div className="side-conversation">
-                  {run.conversation.length > 0 || answering
-                    ? <Conversation messages={run.conversation} answering={answering} onNewResearch={() => startDraft()} onCite={showPaper}/>
-                    : <div className="conversation-empty"><span><Icon name="spark" size={17}/></span><strong>Ask the research</strong><p>Answers come only from these papers and are checked by the Critic.</p></div>}
-                </div>
-                <ResearchComposer
-                  value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder={`Ask about these ${paperCountNow} papers…`}
-                  sources={sources} onRemoveSource={removeSource} onPdf={addPdf} link={sourceLink} setLink={setSourceLink} onAddLink={addLinkSource}
-                  models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}
-                />
-              </aside> : <aside className="nb-panel nb-rail"><button onClick={() => setRightOpen(true)} title="Show chat" aria-label="Show chat"><Icon name="sidebar" size={16}/></button><span>Chat</span></aside>)}
-            </section>
-          </div>
-        )}
-      </main>
+          {showChat && run && (rightOpen ? <aside className="rm-panel rm-chat">
+            {panelHead("Chat", "spark", <span className="rm-count">{paperCountNow} papers</span>, () => setRightOpen(false))}
+            <div className="rm-chat-scroll">
+              {run.conversation.length > 0 || answering
+                ? <Conversation messages={run.conversation} answering={answering} onNewResearch={() => startDraft()} onCite={showPaper}/>
+                : <div className="rm-panel-empty"><span className="rm-tile purple"><Icon name="spark" size={22}/></span><strong>Ask the research</strong><p>Answers come only from these papers, and the Critic checks every claim before you see it.</p></div>}
+            </div>
+            <div className="rm-chat-composer">
+              <Composer value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder="Ask about these papers…"
+                models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}/>
+            </div>
+          </aside> : rail("Chat", () => setRightOpen(true)))}
+        </main>
+      )}
     </div>
   );
 }
 
-function Citation({ n, onCite }: { n: number; onCite?: (n: number) => void }) {
-  return <button className="citation" title={`View paper ${n}`} onClick={() => onCite?.(n)}>{n}</button>;
-}
-
-function Summary({ run, onCopy, copied, onCite }: { run: Run; onCopy: () => void; copied: boolean; onCite: (n: number) => void }) {
+function Summary({ run, onCite }: { run: Run; onCite: (n: number) => void }) {
   const { metrics } = run;
-  return <article className="summary">
-    <div className="summary-meta"><div><StatusPill>{metrics.claims} claims reviewed</StatusPill><span>{metrics.words} words</span><span>{metrics.selected} papers</span>{metrics.mine > 0 && <span className="your-source-count">{metrics.mine} your {metrics.mine === 1 ? "source" : "sources"}</span>}</div><button onClick={onCopy}><Icon name="copy" size={15}/>{copied ? "Copied" : "Copy summary"}</button></div>
-    {run.updated && <div className="regenerated-note"><Icon name="spark" size={16}/><div><strong>Summary regenerated</strong><p>Evidence from your sources has been incorporated and re-verified.</p></div></div>}
+  return <article className="rm-summary">
+    <div className="rm-chip-row"><StatusPill>{metrics.claims} claims checked</StatusPill>{metrics.mine > 0 && <span className="rm-chip">{metrics.mine} of your {metrics.mine === 1 ? "sources" : "sources"}</span>}</div>
+    {run.updated && <div className="rm-callout"><span className="rm-tile small blue"><Icon name="refresh" size={14}/></span><div><strong>Summary regenerated</strong><p>Evidence from your sources was added and every claim was checked again.</p></div></div>}
     {run.summary.map((section, i) => <section key={i}>
       {section.title && <h3>{section.title}</h3>}
       {section.paragraphs.map((p, j) => <p key={j}><Cited text={p} onCite={onCite}/></p>)}
@@ -587,24 +648,29 @@ function Summary({ run, onCopy, copied, onCite }: { run: Run; onCopy: () => void
 function Papers({ papers, expanded, setExpanded }: { papers: Run["papers"]; expanded: number | null; setExpanded: (i: number | null) => void }) {
   const [paperSearch, setPaperSearch] = useState("");
   const [filter, setFilter] = useState<"All" | "High relevance" | "Your sources">("All");
-  const [showAll, setShowAll] = useState(false);
   const filteredPapers = papers.filter((paper) => `${paper.title} ${paper.authors} ${paper.year ?? ""}`.toLowerCase().includes(paperSearch.toLowerCase())
     && (filter === "All" || (filter === "Your sources" ? paper.mine : paper.score === "High relevance")));
-  const visible = showAll || paperSearch || filter !== "All" || expanded ? filteredPapers : filteredPapers.slice(0, 5);
-  const nextFilter = () => setFilter(filter === "All" ? "High relevance" : filter === "High relevance" ? "Your sources" : "All");
-  return <div className="papers-view">
-    <div className="view-toolbar"><div><Icon name="search" size={16}/><input value={paperSearch} onChange={(e) => setPaperSearch(e.target.value)} placeholder="Search by title, author, or year"/></div><button onClick={nextFilter}><Icon name="filter" size={15}/> {filter === "All" ? "Filter" : filter}</button><span>{filteredPapers.length} of {papers.length} papers</span></div>
-    {filteredPapers.length === 0 && <div className="paper-empty"><Icon name="search" size={20}/><strong>No matching papers</strong><p>Try a different title, author, or year.</p></div>}
-    {visible.map((paper) => <div className={`paper-row ${paper.mine ? "user-paper" : ""}`} key={paper.id}>
-      <div className="rank">{paper.n}</div>
-      <div className="paper-main">
-        <div className="paper-title-row"><h3>{paper.title}</h3>{paper.mine ? <span className="your-source-badge">Your source</span> : <span className={`score ${paper.score.startsWith("High") ? "" : "medium"}`}>{paper.score}</span>}</div>
-        <p>{paper.authors || "Unknown authors"} <span>·</span> {paper.year ?? "n.d."}{paper.citations != null && <> <span>·</span> {paper.citations.toLocaleString()} citations</>}</p>
-        <div className="paper-links"><span>{paper.source}</span>{paper.url && <button onClick={() => window.open(paper.url!, "_blank", "noopener")}><Icon name="external" size={13}/> Paper</button>}{paper.pdf && <button onClick={() => window.open(paper.pdf!, "_blank", "noopener")}><Icon name="file" size={13}/> PDF</button>}<button onClick={() => setExpanded(expanded === paper.n ? null : paper.n)}>Abstract <Icon name="chevron" size={13}/></button></div>
-        {expanded === paper.n && <p className="abstract">{paper.abstract || "No abstract available."}</p>}
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (expanded) box.current?.querySelector(`[data-n="${expanded}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [expanded]);
+  return <div className="rm-papers" ref={box}>
+    <div className="rm-toolbar">
+      <label className="rm-search wide"><Icon name="search" size={16}/><input value={paperSearch} onChange={(e) => setPaperSearch(e.target.value)} placeholder="Search by title, author or year"/></label>
+      <div className="rm-segment">{(["All", "High relevance", "Your sources"] as const).map((f) => <button key={f} className={filter === f ? "active" : ""} onClick={() => setFilter(f)}>{f}</button>)}</div>
+    </div>
+    {filteredPapers.length === 0 && <p className="rm-empty-line">No matching papers.</p>}
+    {filteredPapers.map((paper) => <div className={`rm-paper ${expanded === paper.n ? "open" : ""}`} key={paper.id} data-n={paper.n}>
+      <span className={`rm-num big ${paper.mine ? "mine" : ""}`}>{paper.n}</span>
+      <div className="rm-paper-main">
+        <div className="rm-paper-title"><h3>{paper.title}</h3>{paper.mine ? <span className="rm-mini-badge">Your source</span> : <span className={`rm-score ${paper.score.startsWith("High") ? "high" : ""}`}>{paper.score}</span>}</div>
+        <p>{paper.authors || "Unknown authors"} · {paper.year ?? "n.d."}{paper.citations != null && <> · {paper.citations.toLocaleString()} citations</>} · {paper.source}</p>
+        <div className="rm-paper-links">
+          {paper.url && <button className="rm-chip-button" onClick={() => window.open(paper.url!, "_blank", "noopener")}><Icon name="external" size={13}/> Paper</button>}
+          {paper.pdf && <button className="rm-chip-button" onClick={() => window.open(paper.pdf!, "_blank", "noopener")}><Icon name="file" size={13}/> PDF</button>}
+          <button className="rm-chip-button" onClick={() => setExpanded(expanded === paper.n ? null : paper.n)}>Abstract <Icon name="chevron" size={13}/></button>
+        </div>
+        {expanded === paper.n && <p className="rm-abstract">{paper.abstract || "No abstract available."}</p>}
       </div>
     </div>)}
-    {visible.length < filteredPapers.length && <button className="show-more" onClick={() => setShowAll(true)}>Show {filteredPapers.length - visible.length} more papers <Icon name="chevron" size={14}/></button>}
   </div>;
 }
 
@@ -614,28 +680,32 @@ function Conversation({
   messages: Message[]; answering: string | null; onNewResearch: () => void; onCite: (n: number) => void;
 }) {
   const verified = (m: Message) => (m.counts?.supported ?? 0) + (m.counts?.partial ?? 0);
-  return <section className="conversation-card">
-    <div className="message-thread">{messages.map((message, i) => <div className={`message ${message.role}`} key={i}>
-      <span className="message-avatar">{message.role === "user" ? "You" : "RM"}</span>
-      <div className="message-body">
-        {message.role === "assistant" && <div className="message-meta"><strong>ResearchMind</strong><StatusPill status={message.insufficient ? "partial" : "supported"}>{message.insufficient ? "Insufficient evidence" : `Verified · ${verified(message)} claims`}</StatusPill></div>}
-        <p><Cited text={message.text} onCite={onCite}/></p>
-        {message.insufficient && <button className="start-new-inline" onClick={onNewResearch}>Start a new research <Icon name="arrow" size={14}/></button>}
-      </div>
-    </div>)}
-    {answering && <div className="message user"><span className="message-avatar">You</span><div className="message-body"><p>{answering}</p></div></div>}
-    {answering && <div className="message assistant"><span className="message-avatar">RM</span><div className="message-body typing"><i/><i/><i/><span>Checking the existing papers…</span></div></div>}</div>
-  </section>;
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages.length, answering]);
+  return <div className="rm-thread">
+    {messages.map((message, i) => message.role === "user"
+      ? <div className="rm-message user" key={i}><p>{message.text}</p></div>
+      : <div className="rm-message assistant" key={i}>
+          <p><Cited text={message.text} onCite={onCite}/></p>
+          <div className="rm-message-foot">
+            <StatusPill status={message.insufficient ? "partial" : "supported"}>{message.insufficient ? "Not enough evidence" : `Verified · ${verified(message)} claims`}</StatusPill>
+            <button className="rm-icon-button small" onClick={() => navigator.clipboard?.writeText(message.text)} title="Copy" aria-label="Copy answer"><Icon name="copy" size={15}/></button>
+          </div>
+          {message.insufficient && <button className="rm-pill-button" onClick={onNewResearch}>Start a new research <Icon name="arrow" size={14}/></button>}
+        </div>)}
+    {answering && <div className="rm-message user"><p>{answering}</p></div>}
+    {answering && <div className="rm-message assistant"><p className="rm-typing"><i/><i/><i/> Checking the papers…</p></div>}
+    <div ref={end}/>
+  </div>;
 }
 
 function Comparison({ data, onCite }: { data: Run["comparison"]; onCite: (n: number) => void }) {
-  if (!data.rows.length) return <div className="comparison"><div className="section-intro"><h3>Cross-paper comparison</h3><p>No comparison table could be produced for this research.</p></div></div>;
-  return <div className="comparison">
-    <div className="section-intro"><h3>Cross-paper comparison</h3><p>Methods, datasets, and headline results extracted from the selected literature.</p></div>
-    <div className="table-wrap"><table><thead><tr>{data.header.map((x) => <th key={x}>{x}</th>)}</tr></thead><tbody>{data.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j === r.length - 1 ? "result-cell" : ""}><Cited text={c} onCite={onCite}/></td>)}</tr>)}</tbody></table></div>
+  if (!data.rows.length) return <p className="rm-empty-line">No comparison table could be produced for this research.</p>;
+  return <div className="rm-comparison">
+    <div className="rm-table"><table><thead><tr>{data.header.map((x) => <th key={x}>{x}</th>)}</tr></thead><tbody>{data.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}><Cited text={c} onCite={onCite}/></td>)}</tr>)}</tbody></table></div>
     {data.observations.length > 0 && <>
-      <h3 className="observation-title">Cross-paper observations</h3>
-      <div className="observations">{data.observations.map((x, i) => <div key={i}><span>{String(i + 1).padStart(2, "0")}</span><p><Cited text={x} onCite={onCite}/></p></div>)}</div>
+      <h3>Cross-paper observations</h3>
+      <div className="rm-observations">{data.observations.map((x, i) => <div key={i}><span className={`rm-tile small ${topicColors[i % topicColors.length]}`}>{i + 1}</span><p><Cited text={x} onCite={onCite}/></p></div>)}</div>
     </>}
   </div>;
 }
@@ -643,16 +713,20 @@ function Comparison({ data, onCite }: { data: Run["comparison"]; onCite: (n: num
 function Verification({ data }: { data: Run["verification"] }) {
   const { counts } = data;
   const total = counts.supported + counts.partial + counts.unsupported;
-  if (!total) return <div className="verification"><div className="verification-head"><div><h3>Claim verification</h3><p>No verification was run for this research.</p></div></div></div>;
-  return <div className="verification">
-    <div className="verification-head"><div><h3>Claim verification</h3><p>Every claim was checked against its cited source passages.</p></div><div className="verification-totals"><StatusPill>{counts.supported} supported</StatusPill><StatusPill status="partial">{counts.partial} partial</StatusPill><StatusPill status="unsupported">{counts.unsupported} unsupported</StatusPill></div></div>
-    <div className="verification-bar"><div/><span>{data.coverage}</span></div>
-    {data.groups.map((group) => <section className="claim-group" key={group.section}>
-      <div className="claim-group-title"><h4>{group.section}</h4><span>{group.coverage}</span></div>
-      {group.claims.map((claim) => <details className="claim" key={claim.id}>
-        <summary><span className="claim-num">C{claim.id}</span><div><p>{claim.text}</p><span><StatusPill status={claim.label}>{claim.label === "supported" ? "Supported" : claim.label === "partial" ? "Partially supported" : "Unsupported · removed from summary"}</StatusPill> {claim.sources.length ? `Sources [${claim.sources.join(", ")}]` : "No supporting source"}</span></div><Icon name="chevron" size={17}/></summary>
-        <div className="claim-detail"><strong>Critic assessment</strong><p>{claim.reason || "The cited passages state this claim."}</p>
-          {claim.passages.map((p) => <blockquote key={p.id}>“{p.text.length > 420 ? `${p.text.slice(0, 420)}…` : p.text}” <span>— Source passage, {p.section || "text"}</span></blockquote>)}
+  if (!total) return <p className="rm-empty-line">No verification was run for this research.</p>;
+  const pct = (n: number) => `${(n / total) * 100}%`;
+  return <div className="rm-verification">
+    <div className="rm-verify-summary">
+      <div className="rm-chip-row"><StatusPill>{counts.supported} supported</StatusPill><StatusPill status="partial">{counts.partial} partial</StatusPill><StatusPill status="unsupported">{counts.unsupported} unsupported</StatusPill></div>
+      <div className="rm-verify-bar"><i className="supported" style={{ width: pct(counts.supported) }}/><i className="partial" style={{ width: pct(counts.partial) }}/><i className="unsupported" style={{ width: pct(counts.unsupported) }}/></div>
+      <small>{data.coverage}</small>
+    </div>
+    {data.groups.map((group) => <section className="rm-claim-group" key={group.section}>
+      <div className="rm-claim-group-head"><h3>{group.section}</h3><small>{group.coverage}</small></div>
+      {group.claims.map((claim) => <details className={`rm-claim ${claim.label}`} key={claim.id}>
+        <summary><span className="rm-claim-id">C{claim.id}</span><div><p>{claim.text}</p><span><StatusPill status={claim.label}>{claim.label === "supported" ? "Supported" : claim.label === "partial" ? "Partially supported" : "Unsupported · removed"}</StatusPill>{claim.sources.length > 0 && <small>Sources {claim.sources.join(", ")}</small>}</span></div><Icon name="chevron" size={18}/></summary>
+        <div className="rm-claim-detail"><strong>Critic</strong><p>{claim.reason || "The cited passages state this claim."}</p>
+          {claim.passages.map((p) => <blockquote key={p.id}>{p.text.length > 420 ? `${p.text.slice(0, 420)}…` : p.text}<span>{p.section || "Source passage"}</span></blockquote>)}
         </div>
       </details>)}
     </section>)}
@@ -660,78 +734,69 @@ function Verification({ data }: { data: Run["verification"] }) {
 }
 
 function ReaderDetails({ items }: { items: Run["reader"] }) {
-  return <div className="reader-details">
-    <div className="section-intro"><h3>Structured paper extractions</h3><p>Problem, method, data, metrics, and findings extracted by the Reader agent.</p></div>
-    {items.map((p, i) => <details className="reader-paper" open={i === 0} key={i}><summary><span>{i + 1}</span><div><strong>{p.title}</strong><small>{[p.authors, p.year].filter(Boolean).join(" · ")}</small></div><Icon name="chevron" size={17}/></summary><div className="extraction-grid"><div><label>Problem</label><p>{p.problem}</p></div><div><label>Method</label><p>{p.method}</p></div><div><label>Dataset and metrics</label><p>{p.dataset}{p.metrics && p.metrics !== "not stated" ? ` · ${p.metrics}` : ""}</p></div><div><label>Key finding</label><p>{p.findings}</p></div></div></details>)}
+  return <div className="rm-reader">
+    {items.map((p, i) => <details className="rm-reader-card" open={i === 0} key={i}>
+      <summary><span className="rm-num big">{i + 1}</span><div><strong>{p.title}</strong><small>{[p.authors, p.year].filter(Boolean).join(" · ")}</small></div><Icon name="chevron" size={18}/></summary>
+      <div className="rm-extract">
+        <div><label><span className="rm-tile small blue"><Icon name="search" size={12}/></span>Problem</label><p>{p.problem}</p></div>
+        <div><label><span className="rm-tile small purple"><Icon name="settings" size={12}/></span>Method</label><p>{p.method}</p></div>
+        <div><label><span className="rm-tile small orange"><Icon name="layers" size={12}/></span>Dataset and metrics</label><p>{p.dataset}{p.metrics && p.metrics !== "not stated" ? ` · ${p.metrics}` : ""}</p></div>
+        <div><label><span className="rm-tile small green"><Icon name="check" size={12}/></span>Key finding</label><p>{p.findings}</p></div>
+      </div>
+    </details>)}
   </div>;
 }
 
 function RunLog({ rows }: { rows: Run["log"] }) {
-  return <div className="run-log"><div className="section-intro"><h3>Run log</h3><p>Complete execution trace for this research run.</p></div>{rows.map((x, i) => <div className="log-row" key={i}><time>{x.time}</time><span>{x.agent}</span><p>{x.text}</p>{i === rows.length - 1 && <Icon name="check" size={15}/>}</div>)}</div>;
+  const index = (agent: string) => AGENTS.findIndex((a) => agent.toLowerCase().startsWith(a.name.toLowerCase()));
+  return <div className="rm-log">{rows.map((x, i) => {
+    const a = index(x.agent);
+    return <div className="rm-log-row" key={i}><time>{x.time}</time>{a >= 0 ? <AgentIcon index={a} size={24}/> : <span className="rm-tile small"><Icon name="spark" size={12}/></span>}<span>{x.agent}</span><p>{x.text}</p></div>;
+  })}</div>;
 }
 
 function HowItWorks({ onStart }: { onStart: () => void }) {
-  const agentDescriptions = [
-    ["01", "Planner", "Turns the research question into focused search queries, synonyms, and domain-specific keywords."],
-    ["02", "Search", "Queries OpenAlex, Semantic Scholar, and arXiv, removes duplicates, then ranks papers by relevance."],
-    ["03", "Ingest", "Downloads PDFs, parses sections and passages with PyMuPDF, and builds a searchable vector store."],
-    ["04", "Reader", "Uses retrieval to extract each paper’s problem, method, datasets, metrics, findings, and exact evidence."],
-    ["05", "Comparison", "Aligns the extracted evidence into a structured comparison and identifies patterns across studies."],
-    ["06", "Writer", "Builds a cited literature synthesis from retrieved passages, organized around themes and evidence."],
-    ["07", "Critic", "Checks every claim independently, returns weak claims for revision, and removes unsupported claims."],
+  const details = [
+    "Turns the research question into focused search queries, synonyms and domain keywords.",
+    "Queries OpenAlex, Semantic Scholar and arXiv, removes duplicates and ranks the papers by relevance.",
+    "Downloads the PDFs, splits them into sections and passages with PyMuPDF and builds a vector store.",
+    "Uses retrieval to extract each paper's problem, method, data, metrics and findings with evidence.",
+    "Lines the extracted evidence up in one table and finds the patterns across the studies.",
+    "Writes a literature synthesis from the retrieved passages, citing a source for every claim.",
+    "Checks every claim against its passages, sends weak ones back for revision and removes unsupported ones.",
   ];
   const stack = [
-    ["LangGraph", "Agent orchestration"],
-    ["Google Gemini", "Reasoning and synthesis"],
-    ["BGE embeddings", "Retrieval-augmented generation"],
-    ["OpenAlex", "Scholarly search"],
-    ["Semantic Scholar", "Paper metadata and citations"],
-    ["arXiv", "Preprints and full text"],
-    ["PyMuPDF", "PDF extraction"],
-    ["React · FastAPI", "Application interface and API"],
+    ["LangGraph", "Agent orchestration", "blue"], ["Google Gemini", "Reasoning and writing", "purple"], ["BGE embeddings", "Retrieval", "green"],
+    ["OpenAlex", "Scholarly search", "cyan"], ["Semantic Scholar", "Metadata and citations", "orange"], ["arXiv", "Preprints and full text", "pink"],
+    ["PyMuPDF", "PDF extraction", "yellow"], ["React · FastAPI", "Interface and API", "blue"],
   ];
-  return <main className="how-page">
-    <section className="how-hero">
-      <p className="eyebrow">FROM QUESTION TO VERIFIED EVIDENCE</p>
-      <h1>Research you can trace,<br/><span>not just trust.</span></h1>
-      <p>ResearchMind coordinates seven specialized agents to search the scientific record, read primary sources, and verify every claim before it reaches your report.</p>
-      <button className="research-button" onClick={onStart}>Start researching <Icon name="arrow" size={16}/></button>
+  return <main className="rm-how">
+    <section className="rm-how-hero">
+      <span className="rm-tile blue big"><Icon name="spark" size={30}/></span>
+      <h1>Research you can trace, <span>not just trust.</span></h1>
+      <p className="rm-lead">ResearchMind coordinates seven specialised agents that search the scientific record, read the primary sources and check every claim before it reaches your report.</p>
+      <button className="rm-filled-button large" onClick={onStart}>Start researching <Icon name="arrow" size={18}/></button>
     </section>
-
-    <section className="how-section">
-      <div className="how-section-heading"><p className="eyebrow">THE AGENT FLOW</p><h2>One question, seven specialists</h2><p>Each stage produces structured evidence for the next. Nothing is written before the papers have been found, read, and compared.</p></div>
-      <div className="flow-card">
-        <div className="flow-row">
-          {["Research question", "Planner", "Search", "Ingest", "Reader", "Comparison", "Writer", "Critic", "Verified report"].map((step, i) => <div className="flow-step-wrap" key={step}>
-            <div className={`flow-step ${i === 0 || i === 8 ? "endpoint" : ""}`}><span>{i === 0 ? "?" : i === 8 ? <Icon name="check" size={15}/> : i}</span><strong>{step}</strong></div>
-            {i < 8 && <Icon name="arrow" size={15}/>}
-          </div>)}
-        </div>
-        <div className="revision-loop"><span>Critic returns weak claims to the Writer for revision</span><Icon name="arrow" size={14}/></div>
-        <div className="flow-notes">
-          <div><Icon name="search" size={18}/><p><strong>Search across trusted indexes</strong>OpenAlex · Semantic Scholar · arXiv</p></div>
-          <div><Icon name="book" size={18}/><p><strong>Evidence-aware retrieval</strong>Ingest builds a vector store used by Reader and Writer</p></div>
-        </div>
+    <section>
+      <div className="rm-section-head"><h2>One question, seven agents</h2></div>
+      <div className="rm-flow">{AGENTS.map((agent, i) => <div className="rm-flow-step" key={agent.name}><AgentIcon index={i} size={44}/><strong>{agent.name}</strong>{i < AGENTS.length - 1 && <Icon name="arrow" size={16}/>}</div>)}</div>
+      <p className="rm-flow-note"><Icon name="refresh" size={15}/> The Critic sends weak claims back to the Writer, up to the number of revisions you allow.</p>
+    </section>
+    <section>
+      <div className="rm-section-head"><h2>What each agent does</h2></div>
+      <div className="rm-how-grid">{AGENTS.map((agent, i) => <article key={agent.name}><AgentIcon index={i} size={40}/><h3>{agent.name}</h3><p>{details[i]}</p></article>)}</div>
+    </section>
+    <section>
+      <div className="rm-section-head"><h2>Why the claims can be trusted</h2></div>
+      <div className="rm-how-grid three">
+        <article><span className="rm-tile cyan"><Icon name="search" size={20}/></span><h3>Only real papers</h3><p>Every source comes from scholarly search APIs, never from generated references.</p></article>
+        <article><span className="rm-tile blue"><Icon name="file" size={20}/></span><h3>Passage-level citations</h3><p>Each claim links to the exact passages it rests on, not just a paper title.</p></article>
+        <article><span className="rm-tile green"><Icon name="shield" size={20}/></span><h3>Independent checking</h3><p>The Critic checks claims against the evidence and removes anything unsupported.</p></article>
       </div>
     </section>
-
-    <section className="how-section">
-      <div className="how-section-heading"><p className="eyebrow">SPECIALIZED BY DESIGN</p><h2>What each agent does</h2></div>
-      <div className="agent-grid">{agentDescriptions.map(([num, name, description]) => <article key={name}><span>{num}</span><div className="agent-grid-icon"><Icon name={name === "Search" ? "search" : name === "Reader" || name === "Ingest" ? "book" : name === "Critic" ? "check" : "spark"} size={18}/></div><h3>{name}</h3><p>{description}</p></article>)}</div>
-    </section>
-
-    <section className="trust-section">
-      <div className="trust-copy"><p className="eyebrow">BUILT FOR VERIFIABILITY</p><h2>Why the claims can be trusted</h2><p>A polished answer is not enough. ResearchMind preserves the evidence chain from each sentence back to the literature.</p></div>
-      <div className="trust-list">
-        <div><span><Icon name="search"/></span><p><strong>Only real papers</strong>Every source comes directly from established scholarly search APIs—not generated references.</p></div>
-        <div><span><Icon name="file"/></span><p><strong>Passage-level citations</strong>Every claim links to the exact source passages it rests on, not just a paper title.</p></div>
-        <div><span><Icon name="check"/></span><p><strong>Independent criticism</strong>The Critic checks claims against evidence, then revises or removes anything unsupported.</p></div>
-      </div>
-    </section>
-
-    <section className="how-section stack-section">
-      <div className="how-section-heading"><p className="eyebrow">UNDER THE HOOD</p><h2>Technology stack</h2><p>A focused stack for agentic reasoning, retrieval, and scientific document processing.</p></div>
-      <div className="stack-grid">{stack.map(([name, role]) => <div key={name}><span>{name.slice(0, 2).toUpperCase()}</span><p><strong>{name}</strong>{role}</p></div>)}</div>
+    <section>
+      <div className="rm-section-head"><h2>Technology</h2></div>
+      <div className="rm-stack">{stack.map(([name, role, color]) => <div key={name}><span className={`rm-tile small ${color}`}>{name.slice(0, 2)}</span><p><strong>{name}</strong>{role}</p></div>)}</div>
     </section>
   </main>;
 }
