@@ -48,18 +48,29 @@ export type Run = {
 export type Model = { id: string; name: string; short: string; about: string; limit: number; remaining: number; has_key: boolean };
 export type ModelsInfo = { current: string; models: Model[]; settings: { length: string; max_papers: number; max_revisions: number } };
 export type Job = { id: string; kind: string; status: "running" | "done" | "error"; agents: Agent[]; elapsed: string;
-  run_id: string | null; error: string; notice: string };
+  run_id: string | null; error: string; notice: string;
+  question: string; target: string | null; started: number };
 export type SourceInfo = { id: string; title: string; kind: "PDF" | "Link"; status: "ready" };
 
+/** An HTTP error from the API; `status` is 0 when the server could not be reached at all. */
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, init);
+  } catch {
+    throw new ApiError("The ResearchMind server could not be reached.", 0);
+  }
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
     try {
       const body = await res.json();
       if (body?.detail) detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
     } catch { /* not JSON */ }
-    throw new Error(detail);
+    throw new ApiError(detail, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -77,6 +88,7 @@ export const api = {
   research: (body: { question: string; model: string; length: string; max_papers: number; max_revisions: number;
     source_ids: string[]; only_mine: boolean }) => call<{ job_id: string }>("/research", json("POST", body)),
   job: (id: string) => call<Job>(`/jobs/${id}`),
+  activeJob: () => call<{ job: Job | null }>("/jobs/active"),
   ask: (id: string, text: string, model: string) =>
     call<{ run: Run; notice: string }>(`/runs/${encodeURIComponent(id)}/ask`, json("POST", { text, model })),
   addSources: (id: string, source_ids: string[], model: string) =>
@@ -90,11 +102,32 @@ export const api = {
   exportUrl: (id: string, kind: "md" | "pdf" | "bib") => `/api/runs/${encodeURIComponent(id)}/export/${kind}`,
 };
 
-export async function waitForJob(id: string, onUpdate: (job: Job) => void): Promise<Job> {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Polls a background job until it ends. A failed poll (Wi-Fi drop, server busy) is retried with a
+ * growing pause for about two minutes, and `onConnection(false)` lets the interface say so; the job
+ * keeps running on the server meanwhile. A 404 means the server restarted and the job is gone.
+ */
+export async function waitForJob(id: string, onUpdate: (job: Job) => void,
+  onConnection: (ok: boolean) => void = () => undefined): Promise<Job> {
+  let failures = 0;
   for (;;) {
-    const job = await api.job(id);
-    onUpdate(job);
-    if (job.status !== "running") return job;
-    await new Promise((r) => setTimeout(r, 900));
+    try {
+      const job = await api.job(id);
+      if (failures) onConnection(true);
+      failures = 0;
+      onUpdate(job);
+      if (job.status !== "running") return job;
+      await sleep(900);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        throw new ApiError("The server was restarted, so this research stopped. Please start it again.", 404);
+      }
+      failures += 1;
+      if (failures > 20) throw new ApiError("The connection to the server was lost. Check that it is running, then reload the page.", 0);
+      onConnection(false);
+      await sleep(Math.min(1000 * failures, 8000));
+    }
   }
 }

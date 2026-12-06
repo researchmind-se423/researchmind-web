@@ -486,3 +486,6 @@ button.rm-source-row:hover { background: var(--hover); }
   .rm-extract { grid-template-columns: 1fr; }
   .rm-model-badge { display: none; }
 }
+
+/* shown while polling a job fails and is retried */
+.rm-offline { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: var(--pill); background: var(--yellow-bg); color: var(--yellow-fg); font-size: 14px; font-weight: 500; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }

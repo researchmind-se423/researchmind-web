@@ -213,6 +213,7 @@ export default function App() {
   const [followUp, setFollowUp] = useState("");
   const [answering, setAnswering] = useState<string | null>(null);
   const [runNotice, setRunNotice] = useState("");
+  const [offline, setOffline] = useState(false);  // polling a job failed; retrying
 
   const running = job?.kind === "research";
   useEffect(() => {
@@ -247,6 +248,12 @@ export default function App() {
       setPaperCount(info.settings.max_papers);
       setRevisions(info.settings.max_revisions);
     });
+    // A research (or sources job) may still be running from before the page was reloaded.
+    api.activeJob().then(({ job: active }) => {
+      if (active?.kind === "research") followResearch(active.id, active.question, active.started * 1000);
+      else if (active?.kind === "sources" && active.target) followSources(active.id, active.target, active.question);
+    }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function loadRun(id: string) {
@@ -265,19 +272,32 @@ export default function App() {
     if (!question.trim() || running) return;
     const ready = sources.filter((s) => s.status === "ready" && s.paperId);
     const text = question.trim();
+    let jobId: string;
     try {
-      const { job_id } = await api.research({
+      ({ job_id: jobId } = await api.research({
         question: text, model: selectedModel, length: lengths[length], max_papers: paperCount, max_revisions: revisions,
         source_ids: ready.map((s) => s.paperId!), only_mine: ownSourcesOnly && ready.length > 0,
-      });
-      setRunNotice("");
-      setSelectedSession("__running");
-      setRun(null);
-      setActiveTab("Summary");
-      setJob({ kind: "research", question: text, agents: blankAgents, elapsed: "0s" });
-      setStartedAt(Date.now());
-      agentStart.current = null;
-      const done = await waitForJob(job_id, (j) => setJob({ kind: "research", question: text, agents: j.agents, elapsed: j.elapsed }));
+      }));
+    } catch (e) {
+      setRunNotice(`The research could not be started: ${(e as Error).message}`);
+      return;
+    }
+    await followResearch(jobId, text, Date.now());
+  }
+
+  /** Shows the running screen for a research job until it ends, then opens the report. */
+  async function followResearch(jobId: string, text: string, started: number) {
+    setPage("research");
+    setRunNotice("");
+    setSelectedSession("__running");
+    setRun(null);
+    setActiveTab("Summary");
+    setJob({ kind: "research", question: text, agents: blankAgents, elapsed: "0s" });
+    setStartedAt(started);
+    agentStart.current = null;
+    try {
+      const done = await waitForJob(jobId, (j) => setJob({ kind: "research", question: text, agents: j.agents, elapsed: j.elapsed }),
+        (ok) => setOffline(!ok));
       setJob(null);
       if (done.status === "done" && done.run_id) {
         setSources([]);
@@ -286,13 +306,17 @@ export default function App() {
         setSelectedSession(done.run_id);
         await loadRun(done.run_id);
       } else {
+        setQuestion(text);
         setSelectedSession("__draft");
         setRunNotice(`The research could not be completed: ${done.error}`);
       }
-    } catch (e) {
+    } catch (e) {  // the server restarted or stayed unreachable: the research is not tracked any more
       setJob(null);
-      setRunNotice(`The research could not be started: ${(e as Error).message}`);
+      setQuestion(text);
+      setSelectedSession("__draft");
+      setRunNotice((e as Error).message);
     }
+    setOffline(false);
     refreshSessions();
     refreshModels();
   }
@@ -338,15 +362,31 @@ export default function App() {
   // A source added to a finished research: read it, then rewrite and re-verify the summary.
   async function regenerateWith(source: UserSource) {
     if (!run || !source.paperId) return;
-    setRunNotice(`Reading "${source.title}", then rewriting and re-verifying the summary…`);
+    let jobId: string;
     try {
-      const { job_id } = await api.addSources(run.id, [source.paperId], selectedModel);
-      setJob({ kind: "sources", question: run.question, agents: run.agents, elapsed: run.elapsed });
-      const done = await waitForJob(job_id, () => undefined);
+      ({ job_id: jobId } = await api.addSources(run.id, [source.paperId], selectedModel));
+    } catch (e) {
+      setRunNotice(`The summary could not be regenerated: ${(e as Error).message}`);
+      return;
+    }
+    await followSources(jobId, run.id, run.question, source);
+  }
+
+  /** Waits for a sources job on run `runId`, then reloads that research. */
+  async function followSources(jobId: string, runId: string, question: string, source?: UserSource) {
+    if (selectedSession !== runId) {  // picked up after a reload: open the research it changes
+      setPage("research");
+      setSelectedSession(runId);
+      await loadRun(runId);
+    }
+    setRunNotice(`Reading ${source ? `"${source.title}"` : "your sources"}, then rewriting and re-verifying the summary…`);
+    setJob({ kind: "sources", question, agents: blankAgents, elapsed: "" });
+    try {
+      const done = await waitForJob(jobId, () => undefined, (ok) => setOffline(!ok));
       setJob(null);
       if (done.status === "done") {
-        await loadRun(run.id);
-        setSources((current) => current.filter((item) => item.id !== source.id));
+        await loadRun(runId);
+        if (source) setSources((current) => current.filter((item) => item.id !== source.id));
         setRunNotice(`Source ready. The summary was regenerated with the new evidence. ${done.notice}`.trim());
       } else {
         setRunNotice(`The summary could not be regenerated: ${done.error}`);
@@ -355,6 +395,7 @@ export default function App() {
       setJob(null);
       setRunNotice(`The summary could not be regenerated: ${(e as Error).message}`);
     }
+    setOffline(false);
     refreshSessions();
     refreshModels();
   }
@@ -485,6 +526,8 @@ export default function App() {
           <button className="rm-filled-button" onClick={() => startDraft()}><Icon name="plus" size={18}/> New research</button>
         </div>
       </header>
+
+      {offline && <div className="rm-offline" role="status"><i className="rm-spinner"/>Connection to the server lost. Reconnecting…</div>}
 
       {page === "how" ? <HowItWorks onStart={() => startDraft()}/> : selectedSession === null ? (
         <main className="rm-home">
