@@ -138,16 +138,25 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .rm-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font-size: 14px; }
 .rm-search input::placeholder { color: var(--muted); }
 
-.rm-featured { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.rm-featured-card { position: relative; min-height: 210px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 28px 32px; border-radius: var(--r-home); text-align: left; overflow: hidden; transition: transform .2s, filter .2s; }
-.rm-featured-card:hover { transform: translateY(-2px); filter: brightness(1.08); }
-.rm-featured-card.blue { background: linear-gradient(140deg, #1c3a8f 0%, #10224f 70%); }
-.rm-featured-card.purple { background: linear-gradient(140deg, #3f2a86 0%, #1f1747 70%); }
-.rm-featured-card.green { background: linear-gradient(140deg, #0d5a45 0%, #0b2e25 70%); }
-.rm-featured-tag { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--pill); background: rgba(255, 255, 255, .14); color: #fff; font-size: 13px; font-weight: 500; }
-.rm-featured-card strong { flex: 1; color: #fff; font-size: 20px; line-height: 1.4; font-weight: 500; }
-.rm-featured-card small { display: inline-flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, .75); font-size: 14px; font-weight: 500; }
 
+/* featured research: big covered cards, as NotebookLM's featured notebooks */
+.rm-featured-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.rm-featured-card { position: relative; display: flex; flex-direction: column; gap: 14px; height: 220px; padding: 22px 24px; border-radius: var(--r-home); text-align: left; overflow: hidden; transition: transform .2s, filter .2s; }
+.rm-featured-card:hover { transform: translateY(-2px); filter: brightness(1.1); }
+.rm-featured-card::after { content: ""; position: absolute; right: -60px; bottom: -80px; width: 220px; height: 220px; border-radius: 50%; background: rgba(255, 255, 255, .05); pointer-events: none; }
+.rm-featured-card.blue { background: linear-gradient(140deg, #1a3270 0%, #121d3a 80%); }
+.rm-featured-card.purple { background: linear-gradient(140deg, #33266b 0%, #1b1634 80%); }
+.rm-featured-card.green { background: linear-gradient(140deg, #0f4a3a 0%, #0d2620 80%); }
+.rm-featured-card.teal { background: linear-gradient(140deg, #0c4552 0%, #0b2329 80%); }
+.rm-featured-card.rose { background: linear-gradient(140deg, #5a1f3c 0%, #2a1220 80%); }
+.rm-featured-card.amber { background: linear-gradient(140deg, #5a3a0c 0%, #2a1d0b 80%); }
+.rm-featured-top { display: flex; align-items: center; justify-content: space-between; }
+.rm-featured-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: rgba(255, 255, 255, .12); color: #fff; }
+.rm-featured-card .rm-featured-tag { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--pill); background: rgba(0, 0, 0, .28); color: #e3e3e3; font-size: 12px; font-weight: 500; }
+.rm-featured-card strong { flex: none; color: #fff; font-size: 19px; font-weight: 500; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rm-featured-meta { margin-top: auto; color: rgba(255, 255, 255, .72); font-size: 13px; }
+.rm-example-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--pill); background: var(--blue-bg); color: #d3e3fd; font-size: 12.5px; font-weight: 500; }
+.rm-hero > .rm-filled-button.large { margin-top: 14px; }
 .rm-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
 .rm-create-card, .rm-research-card { position: relative; height: 180px; border-radius: var(--r-home); }
 .rm-create-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--card); border: 1px solid var(--line); color: var(--head); font-size: 18px; transition: background .15s; }

@@ -8,6 +8,7 @@ export type Label = "supported" | "partial" | "unsupported";
 export type RunSummary = {
   id: string; question: string; created: string; papers: number; model: string; claims: number; supported: number;
   group: "Today" | "Yesterday" | "Previous 7 days" | "Older"; date: string; model_short: string;
+  featured: boolean; example: boolean;  // pinned by the user / an example that comes with the project
 };
 
 export type Message = {
@@ -26,7 +27,7 @@ export type Claim = {
 };
 
 export type Run = {
-  id: string; question: string; created: string; model: string; model_name: string; updated: boolean; incomplete: boolean;
+  id: string; question: string; created: string; model: string; model_name: string; updated: boolean; incomplete: boolean; example: boolean; featured: boolean;
   elapsed: string; agents: Agent[];
   metrics: {
     found: number; selected: number; full_text: number; passages: number; supported: number; claims: number;
@@ -85,6 +86,8 @@ export const api = {
   run: (id: string) => call<Run>(`/runs/${encodeURIComponent(id)}`),
   rename: (id: string, title: string) => call(`/runs/${encodeURIComponent(id)}/rename`, json("POST", { title })),
   remove: (id: string) => call(`/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  featured: () => call<RunSummary[]>("/featured"),
+  feature: (id: string, featured: boolean) => call(`/runs/${encodeURIComponent(id)}/feature`, json("POST", { featured })),
   research: (body: { question: string; model: string; length: string; max_papers: number; max_revisions: number;
     source_ids: string[]; only_mine: boolean; fresh: boolean; title: string }) => call<{ job_id: string }>("/research", json("POST", body)),
   job: (id: string) => call<Job>(`/jobs/${id}`),

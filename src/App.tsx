@@ -4,7 +4,7 @@ import { api, waitForJob, type Agent, type Message, type Model, type Run, type R
 type IconName =
   | "spark" | "search" | "settings" | "download" | "file" | "chevron" | "external" | "check" | "clock" | "book"
   | "filter" | "copy" | "arrow" | "sidebar" | "plus" | "send" | "link" | "plan" | "layers" | "eye" | "columns"
-  | "pen" | "shield" | "more" | "close" | "refresh";
+  | "pen" | "shield" | "more" | "close" | "refresh" | "star";
 
 function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, React.ReactNode> = {
@@ -16,6 +16,7 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
     chevron: <path d="m8 10 4 4 4-4"/>,
     external: <><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v7H4V6h7"/></>,
     check: <path d="m5 12 4 4L19 6"/>,
+    star: <path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9L12 3.5Z"/>,
     clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
     book: <><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H11v17H7.5A3.5 3.5 0 0 0 4 22z"/><path d="M20 5.5A3.5 3.5 0 0 0 16.5 2H13v17h3.5A3.5 3.5 0 0 1 20 22z"/></>,
     filter: <path d="M4 5h16l-6 7v6l-4 2v-8z"/>,
@@ -60,6 +61,7 @@ const AGENTS: { name: string; icon: IconName; color: string; does: string }[] = 
   { name: "Critic", icon: "shield", color: "green", does: "Verifies every claim" },
 ];
 const topicColors = ["blue", "green", "pink", "purple", "cyan", "yellow", "orange"];
+const coverColors = ["blue", "purple", "green", "teal", "rose", "amber"];  // featured card covers
 const topicIcons: IconName[] = ["book", "spark", "layers", "eye", "columns", "search", "shield"];
 const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
@@ -274,7 +276,7 @@ export default function App() {
   const [sourceLink, setSourceLink] = useState("");
   const [ownSourcesOnly, setOwnSourcesOnly] = useState(false);
   const [fresh, setFresh] = useState(false);
-  const [homePanel, setHomePanel] = useState<"sources" | "settings" | null>(null);  // opened under the home composer
+  const [featured, setFeatured] = useState<RunSummary[]>([]);  // pinned runs, then the bundled examples
   const [draftTitle, setDraftTitle] = useState("");  // the name typed in the top bar before a research starts
   const [followUp, setFollowUp] = useState("");
   const [answering, setAnswering] = useState<string | null>(null);
@@ -291,6 +293,13 @@ export default function App() {
 
   async function refreshSessions() {
     try { setSessions(await api.runs()); } catch (e) { setRunNotice(`Could not reach the ResearchMind API: ${(e as Error).message}`); }
+    api.featured().then(setFeatured).catch(() => undefined);
+  }
+
+  async function toggleFeatured(item: RunSummary) {
+    setOpenMenu(null);
+    await api.feature(item.id, !item.featured).catch((e: Error) => setRunNotice(e.message));
+    refreshSessions();
   }
 
   async function refreshModels() {
@@ -375,7 +384,6 @@ export default function App() {
       setJob(null);
       if (done.status === "done" && done.run_id) {
         setDraftTitle("");
-        setHomePanel(null);
         setSources([]);
         setOwnSourcesOnly(false);
         setRunNotice(done.notice);
@@ -700,7 +708,7 @@ export default function App() {
           </button>
           {inNotebook && (selectedSession === "__draft"
             ? <TitleField value={draftTitle} placeholder="Untitled research" onSave={setDraftTitle}/>
-            : run && !running
+            : run && !running && !run.example
               ? <TitleField value={run.question} placeholder="Untitled research" onSave={renameCurrent}/>
               : <span className="rm-brand-title" title={notebookTitle}>{notebookTitle || "Research"}</span>)}
         </div>
@@ -728,35 +736,22 @@ export default function App() {
             <h1>What would you like to research?</h1>
             <p className="rm-lead">Seven agents find, read, compare and verify the literature for you.</p>
             {notice}
-            <div className="rm-hero-composer">
-              <Composer value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question…"
-                models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}/>
-            </div>
-            <div className="rm-hero-links">
-              <button className={`rm-chip-button ${homePanel === "sources" ? "active" : ""}`} aria-expanded={homePanel === "sources"}
-                onClick={() => setHomePanel(homePanel === "sources" ? null : "sources")}>
-                <Icon name="file" size={14}/> {readySources.length ? `${readySources.length} of your sources` : "Add your own sources"}</button>
-              <button className={`rm-chip-button ${homePanel === "settings" ? "active" : ""}`} aria-expanded={homePanel === "settings"}
-                onClick={() => setHomePanel(homePanel === "settings" ? null : "settings")}>
-                <Icon name="settings" size={14}/> {length} · {paperCount} papers · {revisions} {revisions === 1 ? "revision" : "revisions"}</button>
-            </div>
-            {homePanel === "sources" && <div className="rm-hero-panel two">
-              <div className="rm-hero-panel-col">{addSources}</div>
-              <div className="rm-hero-panel-col">
-                {pendingSources}
-                {readySources.length > 0 && <label className="rm-toggle-row"><span><strong>Use only my sources</strong><small>Skip the literature search</small></span><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><i/></label>}
-                {sources.length === 0 && <p className="rm-hero-panel-hint">Add PDFs or paste arXiv, DOI and PDF links. They are read together with the papers the agents find, and are always kept.</p>}
-              </div>
-            </div>}
-            {homePanel === "settings" && <div className="rm-hero-panel two">
-              <div className="rm-hero-panel-col">{studioLength}</div>
-              <div className="rm-hero-panel-col">{studioNumbers}</div>
-            </div>}
-            <div className="rm-hero-examples">{examples.map((example, i) => <button key={example} className={exampleTopics[i].color} onClick={() => setQuestion(example)}>
-              <span className="rm-featured-tag"><Icon name={exampleTopics[i].icon} size={13}/>{exampleTopics[i].tag}</span>
-              <strong>{example}</strong>
-            </button>)}</div>
+            <button className="rm-filled-button large" onClick={() => startDraft()}><Icon name="plus" size={20}/> New research</button>
           </section>
+          {featured.length > 0 && <section>
+            <div className="rm-section-head"><h2>Featured research</h2></div>
+            <div className="rm-featured-grid">{featured.map((item) => {
+              const h = hash(item.question);
+              return <button key={item.id} className={`rm-featured-card ${coverColors[h % coverColors.length]}`} onClick={() => openRun(item)} title={item.question}>
+                <span className="rm-featured-top">
+                  <span className="rm-featured-icon"><Icon name={topicIcons[h % topicIcons.length]} size={20}/></span>
+                  <span className="rm-featured-tag">{item.example ? <><Icon name="book" size={12}/>Example</> : <><Icon name="star" size={12}/>Pinned</>}</span>
+                </span>
+                <strong>{item.question}</strong>
+                <span className="rm-featured-meta">{item.papers} papers · {item.supported}/{item.claims} claims verified</span>
+              </button>;
+            })}</div>
+          </section>}
           {sessions.length > 0 && <div className="rm-home-stats">
             <span><span className="rm-tile small blue"><Icon name="book" size={13}/></span><b>{sessions.length}</b> {sessions.length === 1 ? "research run" : "research runs"}</span>
             <span><span className="rm-tile small cyan"><Icon name="file" size={13}/></span><b>{sessions.reduce((n, s) => n + s.papers, 0)}</b> papers read</span>
@@ -779,7 +774,7 @@ export default function App() {
                     </span>
                   </button>
                   <button className="rm-icon-button rm-card-menu" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}><Icon name="more" size={18}/></button>
-                  {openMenu === session.id && <div className="rm-popover rm-card-popover"><button onClick={() => renameSession(session)}>Rename</button><button className="danger" onClick={() => deleteSession(session)}>Delete</button></div>}
+                  {openMenu === session.id && <div className="rm-popover rm-card-popover"><button onClick={() => toggleFeatured(session)}>{session.featured ? "Remove from featured" : "Add to featured"}</button><button onClick={() => renameSession(session)}>Rename</button><button className="danger" onClick={() => deleteSession(session)}>Delete</button></div>}
                 </div>;
               })}
             </div>
@@ -839,8 +834,7 @@ export default function App() {
                   <Icon name="chevron" size={16}/>
                 </button>
                 {pipelineOpen && <AgentTimeline agents={pipelineAgents} compact/>}
-                {addSources}
-                {pendingSources}
+                {!run.example && <>{addSources}{pendingSources}</>}
                 <div className="rm-source-list">{run.papers.map((paper) => <button key={paper.id} className={`rm-source-row ${activeTab === "Papers" && expandedPaper === paper.n ? "active" : ""}`} onClick={() => showPaper(paper.n)} title={paper.title}>
                   <span className={`rm-num ${paper.mine ? "mine" : ""}`}>{paper.n}</span>
                   <span className="rm-source-title">{paper.title}<small>{[paper.authors, paper.year].filter(Boolean).join(" · ")}</small></span>
@@ -865,6 +859,7 @@ export default function App() {
                   <header className="rm-report-head">
                     <span className={`rm-tile big ${topicColors[hash(run.question) % topicColors.length]}`}><Icon name={topicIcons[hash(run.question) % topicIcons.length]} size={28}/></span>
                     <h1>{run.question}</h1>
+                    {run.example && <span className="rm-example-chip"><Icon name="book" size={13}/>Example research · read-only</span>}
                     <p className="rm-meta">{run.papers.length} papers · {run.metrics.words} words{run.model_name && <> · {run.model_name}</>}{run.updated && <> · Updated with your sources</>}</p>
                     <div className="rm-report-actions">
                       <button className="rm-pill-button" onClick={copySummary}><Icon name={copied ? "check" : "copy"} size={16}/>{copied ? "Copied" : "Copy"}</button>
