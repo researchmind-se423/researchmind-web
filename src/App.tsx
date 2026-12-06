@@ -158,6 +158,26 @@ function useDismiss(open: boolean, close: () => void, inside: (target: Element) 
   }, [open]);
 }
 
+/** A modal in the app's own style (the browser's prompt/confirm boxes do not match it). Escape,
+ * Cancel and a click on the backdrop close it. */
+function Dialog({ title, children, actions, onClose, onSubmit }: {
+  title: string; children: React.ReactNode; actions: React.ReactNode; onClose: () => void; onSubmit: () => void;
+}) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  return <dialog ref={box} className="rm-dialog" onCancel={(event) => { event.preventDefault(); onClose(); }}
+    onClick={(event) => { if (event.target === box.current) onClose(); }}>
+    <form method="dialog" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+      <h2>{title}</h2>
+      {children}
+      <div className="rm-dialog-actions">
+        <button type="button" className="rm-text-button" onClick={onClose}>Cancel</button>
+        {actions}
+      </div>
+    </form>
+  </dialog>;
+}
+
 function Composer({
   value, setValue, onSubmit, placeholder, models, selectedModel, onSelectModel, disabled, hint,
 }: {
@@ -211,6 +231,7 @@ export default function App() {
   const [run, setRun] = useState<Run | null>(null);
   const [sessionSearch, setSessionSearch] = useState("");
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "rename" | "delete"; item: RunSummary; name: string } | null>(null);
   const [question, setQuestion] = useState("");
   const [activeTab, setActiveTab] = useState("Summary");
   const reportScroll = useRef<HTMLDivElement>(null);
@@ -476,18 +497,27 @@ export default function App() {
     refreshModels();
   }
 
-  async function renameSession(item: RunSummary) {
-    const name = window.prompt("Rename research", item.question)?.trim();
+  function renameSession(item: RunSummary) {
     setOpenMenu(null);
-    if (!name) return;
+    setDialog({ kind: "rename", item, name: item.question });
+  }
+
+  function deleteSession(item: RunSummary) {
+    setOpenMenu(null);
+    setDialog({ kind: "delete", item, name: "" });
+  }
+
+  async function saveName(item: RunSummary, value: string) {
+    const name = value.trim();
+    setDialog(null);
+    if (!name || name === item.question) return;
     await api.rename(item.id, name).catch((e: Error) => setRunNotice(e.message));
     refreshSessions();
     if (run?.id === item.id) setRun({ ...run, question: name });
   }
 
-  async function deleteSession(item: RunSummary) {
-    setOpenMenu(null);
-    if (!window.confirm(`Delete "${item.question}"? This cannot be undone.`)) return;
+  async function confirmDelete(item: RunSummary) {
+    setDialog(null);
     await api.remove(item.id).catch((e: Error) => setRunNotice(e.message));
     if (selectedSession === item.id) newResearch();
     refreshSessions();
@@ -619,6 +649,15 @@ export default function App() {
         </div>
       </header>
 
+      {dialog?.kind === "rename" && <Dialog title="Rename research" onClose={() => setDialog(null)} onSubmit={() => saveName(dialog.item, dialog.name)}
+        actions={<button type="submit" className="rm-filled-button" disabled={!dialog.name.trim()}>Save</button>}>
+        <input className="rm-dialog-input" autoFocus value={dialog.name} aria-label="Title"
+          onChange={(event) => setDialog({ ...dialog, name: event.target.value })} onFocus={(event) => event.target.select()}/>
+      </Dialog>}
+      {dialog?.kind === "delete" && <Dialog title="Delete this research?" onClose={() => setDialog(null)} onSubmit={() => confirmDelete(dialog.item)}
+        actions={<button type="submit" className="rm-filled-button rm-danger-button">Delete</button>}>
+        <p>“{dialog.item.question}” and its report, sources and chat will be removed. This cannot be undone.</p>
+      </Dialog>}
       {offline && <div className="rm-offline" role="status"><i className="rm-spinner"/>Connection to the server lost. Reconnecting…</div>}
 
       {page === "how" ? <HowItWorks onStart={() => startDraft()}/> : selectedSession === null ? (
