@@ -81,6 +81,12 @@ const blankAgents: Agent[] = AGENTS.map(({ name }, i) => ({
   id: name.toLowerCase(), name, status: i === 0 ? "running" : "waiting", detail: "", warning: "", time: "",
 }));
 
+/** Milliseconds as "43s" or "4:52", the format the server uses for finished runs. */
+function clock(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 function StatusPill({ children, status = "supported" }: { children: React.ReactNode; status?: "supported" | "partial" | "unsupported" }) {
   return <span className={`rm-status ${status}`}>
     {status === "supported" ? <Icon name="check" size={13}/> : <b>{status === "partial" ? "!" : "×"}</b>}
@@ -117,7 +123,7 @@ function AgentIcon({ index, size = 34, done }: { index: number; size?: number; d
 }
 
 /** The seven agents with their state; used in the Sources panel and while a research runs. */
-function AgentTimeline({ agents, compact }: { agents: Agent[]; compact?: boolean }) {
+function AgentTimeline({ agents, compact, runningTime }: { agents: Agent[]; compact?: boolean; runningTime?: string }) {
   return <ol className={`rm-timeline ${compact ? "compact" : ""}`}>
     {agents.map((agent, i) => {
       const done = agent.status === "done";
@@ -129,7 +135,7 @@ function AgentTimeline({ agents, compact }: { agents: Agent[]; compact?: boolean
           <span>{current ? `${AGENTS[i].does}…` : done ? (agent.detail || AGENTS[i].does) : AGENTS[i].does}</span>
           {done && agent.warning && <em>{agent.warning}</em>}
         </div>
-        <small className="rm-timeline-state">{done ? <><Icon name="check" size={12}/>{agent.time}</> : current ? <><i className="rm-spinner"/>Running</> : "Waiting"}</small>
+        <small className="rm-timeline-state">{done ? <><Icon name="check" size={12}/>{agent.time}</> : current ? <><i className="rm-spinner"/>{runningTime ? `Running · ${runningTime}` : "Running"}</> : "Waiting"}</small>
       </li>;
     })}
   </ol>;
@@ -194,6 +200,10 @@ export default function App() {
   const [revisions, setRevisions] = useState(2);
   const [expandedPaper, setExpandedPaper] = useState<number | null>(null);
   const [job, setJob] = useState<ActiveJob | null>(null);
+  // Live clock while a research runs: the server only reports the time when an agent finishes.
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const agentStart = useRef<{ id: string; at: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [models, setModels] = useState<Model[]>([]);
   const [selectedModel, setSelectedModel] = useState("gemini-flash");
@@ -205,6 +215,11 @@ export default function App() {
   const [runNotice, setRunNotice] = useState("");
 
   const running = job?.kind === "research";
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
   const currentModel = models.find((model) => model.id === selectedModel);
 
   async function refreshSessions() {
@@ -260,6 +275,8 @@ export default function App() {
       setRun(null);
       setActiveTab("Summary");
       setJob({ kind: "research", question: text, agents: blankAgents, elapsed: "0s" });
+      setStartedAt(Date.now());
+      agentStart.current = null;
       const done = await waitForJob(job_id, (j) => setJob({ kind: "research", question: text, agents: j.agents, elapsed: j.elapsed }));
       setJob(null);
       if (done.status === "done" && done.run_id) {
@@ -420,7 +437,10 @@ export default function App() {
 
   const filteredSessions = sessions.filter((session) => session.question.toLowerCase().includes(sessionSearch.toLowerCase()));
   const pipelineAgents = job?.kind === "research" ? job.agents : run?.agents ?? blankAgents;
-  const totalTime = running ? job!.elapsed : run?.elapsed ?? "";
+  const totalTime = running ? (startedAt ? clock(now - startedAt) : job!.elapsed) : run?.elapsed ?? "";
+  const currentAgent = running ? job!.agents.find((a) => a.status === "running") : undefined;
+  if (currentAgent && agentStart.current?.id !== currentAgent.id) agentStart.current = { id: currentAgent.id, at: Date.now() };
+  const currentAgentTime = currentAgent && agentStart.current ? clock(now - agentStart.current.at) : undefined;
   const headerQuestion = running ? job!.question : run?.question ?? "";
   const headerModel = running ? currentModel?.name : run?.model_name;
   const paperCountNow = run?.papers.length ?? 0;
@@ -595,7 +615,7 @@ export default function App() {
                   <h1>{headerQuestion}</h1>
                   <p className="rm-meta">Research in progress · {totalTime} · {headerModel}</p>
                   <div className="rm-progress"><div style={{ width: `${Math.max(6, progressPercent)}%` }}/></div>
-                  <AgentTimeline agents={pipelineAgents}/>
+                  <AgentTimeline agents={pipelineAgents} runningTime={currentAgentTime}/>
                   <p className="rm-disclaimer">This usually takes one to three minutes. The report opens here when the Critic has checked every claim.</p>
                 </div> : !run ? <div className="rm-loading"><i className="rm-spinner big"/>Loading the research…</div> : <>
                   <header className="rm-report-head">
