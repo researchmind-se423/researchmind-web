@@ -525,7 +525,11 @@ export default function App() {
 
   function copySummary() {
     if (!run) return;
-    navigator.clipboard?.writeText(run.summary.map((s) => `${s.title}\n\n${s.paragraphs.join("\n\n")}`).join("\n\n"));
+    // The [n] numbers in the text need the list they point to, so the references come along.
+    const text = run.summary.map((s) => `${s.title}\n\n${s.paragraphs.join("\n\n")}`).join("\n\n");
+    const references = run.papers.map((p) =>
+      `[${p.n}] ${p.authors ? `${p.authors} ` : ""}(${p.year ?? "n.d."}). ${p.title}.${p.url ? ` ${p.url}` : ""}`).join("\n");
+    navigator.clipboard?.writeText(`${text}\n\nReferences\n\n${references}`);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
   }
