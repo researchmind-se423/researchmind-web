@@ -26,7 +26,7 @@ export type Claim = {
 };
 
 export type Run = {
-  id: string; question: string; created: string; model: string; model_name: string; updated: boolean;
+  id: string; question: string; created: string; model: string; model_name: string; updated: boolean; incomplete: boolean;
   elapsed: string; agents: Agent[];
   metrics: {
     found: number; selected: number; full_text: number; passages: number; supported: number; claims: number;

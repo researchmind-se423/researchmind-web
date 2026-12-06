@@ -284,7 +284,10 @@ export default function App() {
 
   async function loadRun(id: string) {
     try {
-      setRun(await api.run(id));
+      const loaded = await api.run(id);
+      setRun(loaded);
+      if (loaded.incomplete)
+        setRunNotice((n) => n || "Some model requests got no answer while this research ran (quota used up or network trouble), so parts of it may be incomplete.");
     } catch (e) {
       setRunNotice(`This research could not be opened: ${(e as Error).message}`);
       setSelectedSession(null);
