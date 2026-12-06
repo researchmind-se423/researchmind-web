@@ -64,6 +64,7 @@ const topicIcons: IconName[] = ["book", "spark", "layers", "eye", "columns", "se
 const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 const tabs = ["Summary", "Papers", "Comparison", "Verification", "Reader details", "Run log"];
+const tabSlug = (tab: string) => tab.toLowerCase().replace(/\s+/g, "-");
 const tabIcons: Record<string, IconName> = { Summary: "pen", Papers: "book", Comparison: "columns", Verification: "shield", "Reader details": "eye", "Run log": "clock" };
 const lengths = { Short: "short", Medium: "medium", Long: "long" } as const;
 type LengthName = keyof typeof lengths;
@@ -257,6 +258,9 @@ export default function App() {
   }
 
   useEffect(() => {
+    applyPath(window.location.pathname);  // open the page the address points at (a shared link, a reload)
+    const onPop = () => applyPathRef.current(window.location.pathname);
+    window.addEventListener("popstate", onPop);
     refreshSessions();
     refreshModels().then((info) => {
       if (!info) return;
@@ -274,6 +278,7 @@ export default function App() {
       if (active?.kind === "research") followResearch(active.id, active.question, active.started * 1000);
       else if (active?.kind === "sources" && active.target) followSources(active.id, active.target, active.question);
     }).catch(() => undefined);
+    return () => window.removeEventListener("popstate", onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -506,6 +511,59 @@ export default function App() {
     setActiveTab("Papers");
     setExpandedPaper(n);
   }
+
+  // ---------------------------------------------------------------- address bar
+  // The screen decides the address: / home, /new draft, /research running, /run/<id>[/<tab>] report,
+  // /how. Back and forward put the screen the address names back.
+  const routeReady = useRef(false);
+  const screenPath = page === "how" ? "/how"
+    : selectedSession === null ? "/"
+    : selectedSession === "__draft" ? "/new"
+    : selectedSession === "__running" ? "/research"
+    : `/run/${encodeURIComponent(selectedSession)}${activeTab === "Summary" ? "" : `/${tabSlug(activeTab)}`}`;
+
+  useEffect(() => {
+    // The first run sees the state from before the address was applied: leave the address alone.
+    if (!routeReady.current) { routeReady.current = true; return; }
+    if (screenPath === window.location.pathname) return;
+    const from = window.location.pathname;
+    const runOf = (path: string) => path.match(/^\/run\/[^/]+/)?.[0];
+    const sameRun = runOf(from) !== undefined && runOf(from) === runOf(screenPath);
+    // The running screen and tab switches do not get their own history entries.
+    if (from === "/research" || sameRun) window.history.replaceState(null, "", screenPath);
+    else window.history.pushState(null, "", screenPath);
+  }, [screenPath]);
+
+  useEffect(() => {
+    const name = page === "how" ? "How it works"
+      : selectedSession === "__draft" ? "New research"
+      : selectedSession === "__running" ? job?.question
+      : selectedSession ? run?.question : "";
+    document.title = name ? `${name} · ResearchMind` : "ResearchMind";
+  }, [page, selectedSession, run, job]);
+
+  function applyPath(path: string) {
+    if (running) {  // a running research stays on screen; the address goes back to it
+      window.history.replaceState(null, "", "/research");
+      return;
+    }
+    const m = path.match(/^\/run\/([^/]+)(?:\/([a-z-]+))?\/?$/);
+    if (m) {
+      const id = decodeURIComponent(m[1]);
+      const tab = tabs.find((t) => tabSlug(t) === m[2]) ?? "Summary";
+      if (page !== "research" || selectedSession !== id) openRun({ id } as RunSummary);
+      setActiveTab(tab);
+    } else if (path === "/how") {
+      setPage("how");
+    } else if (path === "/new") {
+      if (page !== "research" || selectedSession !== "__draft") startDraft();
+    } else {
+      newResearch();
+      if (path !== "/") window.history.replaceState(null, "", "/");  // e.g. /research after the run ended
+    }
+  }
+  const applyPathRef = useRef(applyPath);
+  applyPathRef.current = applyPath;
 
   const filteredSessions = sessions.filter((session) => session.question.toLowerCase().includes(sessionSearch.toLowerCase()));
   const pipelineAgents = job?.kind === "research" ? job.agents : run?.agents ?? blankAgents;
