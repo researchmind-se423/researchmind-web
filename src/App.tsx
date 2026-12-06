@@ -141,6 +141,22 @@ function AgentTimeline({ agents, compact, runningTime }: { agents: Agent[]; comp
   </ol>;
 }
 
+/** Closes a popover on a click outside it (`inside` says what counts as inside) or on Escape. */
+function useDismiss(open: boolean, close: () => void, inside: (target: Element) => boolean) {
+  const latest = useRef({ close, inside });
+  latest.current = { close, inside };
+  useEffect(() => {
+    if (!open) return;
+    const down = (event: PointerEvent) => {
+      if (event.target instanceof Element && !latest.current.inside(event.target)) latest.current.close();
+    };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") latest.current.close(); };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
+  }, [open]);
+}
+
 function Composer({
   value, setValue, onSubmit, placeholder, models, selectedModel, onSelectModel, disabled, hint,
 }: {
@@ -149,6 +165,8 @@ function Composer({
 }) {
   const [modelOpen, setModelOpen] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  const modelBox = useRef<HTMLDivElement>(null);
+  useDismiss(modelOpen, () => setModelOpen(false), (target) => Boolean(modelBox.current?.contains(target)));
   const current = models.find((model) => model.id === selectedModel);
   useEffect(() => {
     const el = area.current;
@@ -162,7 +180,7 @@ function Composer({
       onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (canSend) onSubmit(); } }} placeholder={placeholder}/>
     <div className="rm-composer-side">
       {hint && <span className="rm-composer-hint">{hint}</span>}
-      <div className="rm-model">
+      <div className="rm-model" ref={modelBox}>
         <button className="rm-model-button" onClick={() => setModelOpen(!modelOpen)}><span className="rm-dot"/>{current?.short ?? "Model"}<Icon name="chevron" size={14}/></button>
         {modelOpen && <div className="rm-popover rm-model-menu">
           <div className="rm-popover-head"><strong>Model</strong><span>Falls back automatically when a quota runs out</span></div>
@@ -184,7 +202,7 @@ function Composer({
 export default function App() {
   const [page, setPage] = useState<"research" | "how">("research");
   const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() => window.innerWidth >= 1100);  // the chat starts closed on narrow screens
   const [pipelineOpen, setPipelineOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [sessions, setSessions] = useState<RunSummary[]>([]);
@@ -194,6 +212,9 @@ export default function App() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [activeTab, setActiveTab] = useState("Summary");
+  const reportScroll = useRef<HTMLDivElement>(null);
+  const reportTabs = useRef<HTMLElement>(null);
+  useDismiss(openMenu !== null, () => setOpenMenu(null), (target) => Boolean(target.closest(".rm-card-popover, .rm-card-menu")));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [length, setLength] = useState<LengthName>("Medium");
   const [paperCount, setPaperCount] = useState(8);
@@ -471,6 +492,16 @@ export default function App() {
     window.setTimeout(() => setCopied(false), 1400);
   }
 
+  /** A new tab starts at its top: if the page was scrolled past the tab bar, go back up to it. */
+  function selectTab(tab: string) {
+    setActiveTab(tab);
+    const box = reportScroll.current, bar = reportTabs.current, body = bar?.nextElementSibling;
+    if (!box || !bar || !body) return;
+    // The bar is sticky, so its own position moves; the body below it gives where the bar really sits.
+    const barTop = body.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - bar.offsetHeight;
+    if (box.scrollTop > barTop) box.scrollTop = barTop;
+  }
+
   function showPaper(n: number) {
     setActiveTab("Papers");
     setExpandedPaper(n);
@@ -650,7 +681,7 @@ export default function App() {
           </aside> : rail("Sources", () => setLeftOpen(true))}
 
           <section className="rm-center">
-            <div className="rm-center-scroll">
+            <div className="rm-center-scroll" ref={reportScroll}>
               <div className="rm-center-inner">
                 {notice}
                 {running ? <div className="rm-running">
@@ -679,7 +710,7 @@ export default function App() {
                     <span><span className="rm-tile small purple"><Icon name="pen" size={13}/></span><b>{run.metrics.revisions}</b>{run.metrics.max_revisions != null ? ` of ${run.metrics.max_revisions}` : ""} {run.metrics.revisions === 1 && run.metrics.max_revisions == null ? "revision" : "revisions"}</span>
                     <span><span className="rm-tile small blue"><Icon name="clock" size={13}/></span><b>{run.metrics.time}</b></span>
                   </div>
-                  <nav className="rm-tabs">{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>
+                  <nav className="rm-tabs" ref={reportTabs}>{tabs.map((tab) => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => selectTab(tab)}>
                     <Icon name={tabIcons[tab]} size={15}/>{tab}{tab === "Papers" && <span>{run.papers.length}</span>}{tab === "Verification" && <span>{run.metrics.claims}</span>}
                   </button>)}</nav>
                   <div className="rm-tab-body">
