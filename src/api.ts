@@ -6,7 +6,7 @@ export type Agent = { id: string; name: string; status: AgentStatus; detail: str
 export type Label = "supported" | "partial" | "unsupported";
 
 export type RunSummary = {
-  id: string; question: string; created: string; papers: number; model: string;
+  id: string; question: string; created: string; papers: number; model: string; claims: number; supported: number;
   group: "Today" | "Yesterday" | "Previous 7 days" | "Older"; date: string; model_short: string;
 };
 

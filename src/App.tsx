@@ -462,33 +462,50 @@ export default function App() {
         </button>
         <div className="rm-topbar-actions">
           <button className={`rm-text-button ${page === "how" ? "active" : ""}`} onClick={() => setPage("how")}><Icon name="book" size={16}/> How it works</button>
-          <span className="rm-model-badge" title={currentModel ? (currentModel.has_key ? `${currentModel.remaining} requests left today` : "No API key") : ""}><span className="rm-dot"/>{currentModel?.short ?? "…"}{currentModel?.has_key && <small>{currentModel.remaining} left</small>}</span>
           <button className="rm-filled-button" onClick={() => startDraft()}><Icon name="plus" size={18}/> New research</button>
         </div>
       </header>
 
       {page === "how" ? <HowItWorks onStart={() => startDraft()}/> : selectedSession === null ? (
         <main className="rm-home">
-          {notice}
-          <section>
-            <div className="rm-section-head"><h2>Start from an example</h2></div>
-            <div className="rm-featured">{examples.map((example, i) => <button key={example} className={`rm-featured-card ${exampleTopics[i].color}`} onClick={() => startDraft(example)}>
-              <span className="rm-featured-tag"><Icon name={exampleTopics[i].icon} size={14}/>{exampleTopics[i].tag}</span>
+          <section className="rm-hero">
+            <span className="rm-brand-mark big"><Icon name="spark" size={26}/></span>
+            <h1>What would you like to research?</h1>
+            <p className="rm-lead">Seven agents find, read, compare and verify the literature for you.</p>
+            {notice}
+            <div className="rm-hero-composer">
+              <Composer value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question…"
+                models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}/>
+            </div>
+            <div className="rm-hero-links">
+              <button className="rm-chip-button" onClick={() => startDraft(question)}><Icon name="file" size={14}/> Add your own sources</button>
+              <button className="rm-chip-button" onClick={() => startDraft(question)}><Icon name="settings" size={14}/> Length, papers and revisions</button>
+            </div>
+            <div className="rm-hero-examples">{examples.map((example, i) => <button key={example} className={exampleTopics[i].color} onClick={() => setQuestion(example)}>
+              <span className="rm-featured-tag"><Icon name={exampleTopics[i].icon} size={13}/>{exampleTopics[i].tag}</span>
               <strong>{example}</strong>
-              <small>Start with this question <Icon name="arrow" size={14}/></small>
             </button>)}</div>
           </section>
+          {sessions.length > 0 && <div className="rm-home-stats">
+            <span><span className="rm-tile small blue"><Icon name="book" size={13}/></span><b>{sessions.length}</b> {sessions.length === 1 ? "research run" : "research runs"}</span>
+            <span><span className="rm-tile small cyan"><Icon name="file" size={13}/></span><b>{sessions.reduce((n, s) => n + s.papers, 0)}</b> papers read</span>
+            <span><span className="rm-tile small green"><Icon name="shield" size={13}/></span><b>{sessions.reduce((n, s) => n + (s.supported ?? 0), 0)}</b> of {sessions.reduce((n, s) => n + (s.claims ?? 0), 0)} claims verified</span>
+          </div>}
           <section>
             <div className="rm-section-head"><h2>Recent research</h2>{sessions.length > 0 && <label className="rm-search"><Icon name="search" size={16}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search research"/></label>}</div>
             <div className="rm-card-grid">
-              <button className="rm-create-card" onClick={() => startDraft()}><span><Icon name="plus" size={30}/></span><strong>Create new research</strong></button>
+              <button className="rm-create-card" onClick={() => startDraft()}><span><Icon name="plus" size={28}/></span><strong>Create new research</strong></button>
               {filteredSessions.map((session) => {
                 const h = hash(session.question);
+                const pct = session.claims ? Math.round((100 * session.supported) / session.claims) : null;
                 return <div className="rm-research-card" key={session.id}>
                   <button className="rm-research-open" onClick={() => openRun(session)} title={session.question}>
                     <span className={`rm-tile ${topicColors[h % topicColors.length]}`}><Icon name={topicIcons[h % topicIcons.length]} size={20}/></span>
                     <strong>{session.question}</strong>
-                    <small>{session.group === "Today" || session.group === "Yesterday" ? session.group : session.group} · {session.date} · {session.papers} papers</small>
+                    <span className="rm-card-meta">
+                      {pct !== null && <span className={`rm-verified ${pct >= 80 ? "good" : "mid"}`}><Icon name="check" size={12}/>{session.supported}/{session.claims} verified</span>}
+                      <small>{session.papers} papers · {session.group === "Older" || session.group === "Previous 7 days" ? session.date : `${session.group}, ${session.date}`}</small>
+                    </span>
                   </button>
                   <button className="rm-icon-button rm-card-menu" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}><Icon name="more" size={18}/></button>
                   {openMenu === session.id && <div className="rm-popover rm-card-popover"><button onClick={() => renameSession(session)}>Rename</button><button className="danger" onClick={() => deleteSession(session)}>Delete</button></div>}
