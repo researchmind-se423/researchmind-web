@@ -120,6 +120,11 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .rm-brand-mark { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, #4285f4, #76a0ff 55%, #4dd2e1); color: #fff; }
 .rm-brand-name { font-size: 22px; font-weight: 500; color: var(--head); letter-spacing: -0.01em; }
 .rm-brand-title { font-size: 18px; font-weight: 500; color: var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+.rm-topbar-left { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.rm-title-input { field-sizing: content; min-width: 160px; max-width: 56vw; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--head); font: 500 18px/1 var(--font); outline: 0; text-overflow: ellipsis; transition: border-color .15s, background .15s; }
+.rm-title-input::placeholder { color: var(--muted); }
+.rm-title-input:hover { border-color: var(--line); }
+.rm-title-input:focus { border-color: var(--accent); background: var(--panel); }
 .rm-topbar-actions { display: flex; align-items: center; gap: 10px; flex: none; }
 .rm-model-badge { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: var(--pill); background: var(--panel); font-size: 13px; font-weight: 500; }
 .rm-model-badge small { color: var(--muted); font-size: 12px; }
@@ -174,6 +179,18 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .rm-hero-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .rm-hero-links .rm-chip-button { height: 34px; color: var(--muted); background: transparent; border: 1px solid var(--line); }
 .rm-hero-links .rm-chip-button:hover { color: var(--text); background: var(--hover); }
+.rm-hero-links .rm-chip-button.active { color: #d3e3fd; background: rgba(168, 199, 250, .16); border-color: transparent; }
+/* the home page's sources / settings, opened under the composer instead of leaving the page */
+.rm-hero-panel { width: min(860px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: var(--r-box); background: var(--panel); text-align: left; animation: rm-drop .16s ease-out; }
+.rm-hero-panel.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.rm-hero-panel-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rm-hero-panel-hint { color: var(--muted); font-size: 13px; line-height: 1.55; padding: 4px 2px; }
+.rm-hero-panel .rm-label:first-child { margin-top: 0; }
+.rm-hero-panel .rm-studio-grid { flex: 1; }
+.rm-hero-panel .rm-stepper, .rm-hero-panel .rm-fresh { margin: 0; }
+@keyframes rm-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+/* on the home page the composer sits high on the page: its model menu opens downward */
+.rm-hero-composer .rm-model-menu { bottom: auto; top: calc(100% + 8px); }
 .rm-hero-examples { width: min(1100px, 100%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
 .rm-hero-examples button { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px 22px; min-height: 128px; border-radius: var(--r-card); text-align: left; transition: transform .2s, filter .2s; }
 .rm-hero-examples button:hover { transform: translateY(-2px); filter: brightness(1.1); }

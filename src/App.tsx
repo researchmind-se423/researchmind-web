@@ -178,6 +178,26 @@ function Dialog({ title, children, actions, onClose, onSubmit }: {
   </dialog>;
 }
 
+/** A title that is edited in place, as in NotebookLM: Enter or leaving the field saves, Escape cancels. */
+function TitleField({ value, placeholder, onSave }: { value: string; placeholder: string; onSave: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  const cancelled = useRef(false);
+  useEffect(() => setText(value), [value]);
+  return <input className="rm-title-input" value={text} placeholder={placeholder} aria-label="Research title" title="Click to rename"
+    onChange={(event) => setText(event.target.value)}
+    onFocus={(event) => event.target.select()}
+    onKeyDown={(event) => {
+      if (event.key === "Enter") event.currentTarget.blur();
+      if (event.key === "Escape") { cancelled.current = true; event.currentTarget.blur(); }
+    }}
+    onBlur={() => {
+      const next = text.trim();
+      if (cancelled.current) { cancelled.current = false; setText(value); return; }
+      if (next !== value) onSave(next);
+      if (!next) setText(value);  // an empty name keeps the old one (a draft simply stays untitled)
+    }}/>;
+}
+
 function Composer({
   value, setValue, onSubmit, placeholder, models, selectedModel, onSelectModel, disabled, hint,
 }: {
@@ -254,6 +274,8 @@ export default function App() {
   const [sourceLink, setSourceLink] = useState("");
   const [ownSourcesOnly, setOwnSourcesOnly] = useState(false);
   const [fresh, setFresh] = useState(false);
+  const [homePanel, setHomePanel] = useState<"sources" | "settings" | null>(null);  // opened under the home composer
+  const [draftTitle, setDraftTitle] = useState("");  // the name typed in the top bar before a research starts
   const [followUp, setFollowUp] = useState("");
   const [answering, setAnswering] = useState<string | null>(null);
   const [runNotice, setRunNotice] = useState("");
@@ -328,6 +350,7 @@ export default function App() {
       ({ job_id: jobId } = await api.research({
         question: text, model: selectedModel, length: lengths[length], max_papers: paperCount, max_revisions: revisions,
         source_ids: ready.map((s) => s.paperId!), only_mine: ownSourcesOnly && ready.length > 0, fresh,
+        title: draftTitle.trim(),
       }));
     } catch (e) {
       setRunNotice(`The research could not be started: ${(e as Error).message}`);
@@ -351,6 +374,8 @@ export default function App() {
         (ok) => setOffline(!ok));
       setJob(null);
       if (done.status === "done" && done.run_id) {
+        setDraftTitle("");
+        setHomePanel(null);
         setSources([]);
         setOwnSourcesOnly(false);
         setRunNotice(done.notice);
@@ -403,6 +428,7 @@ export default function App() {
     setSelectedSession(null);
     setRun(null);
     setQuestion("");
+    setDraftTitle("");
     setSettingsOpen(false);
     setOpenMenu(null);
     setSources([]);
@@ -508,6 +534,13 @@ export default function App() {
     setDialog({ kind: "delete", item, name: "" });
   }
 
+  async function renameCurrent(value: string) {
+    if (!run || !value || value === run.question) return;
+    setRun({ ...run, question: value });
+    await api.rename(run.id, value).catch((e: Error) => setRunNotice(e.message));
+    refreshSessions();
+  }
+
   async function saveName(item: RunSummary, value: string) {
     const name = value.trim();
     setDialog(null);
@@ -574,11 +607,11 @@ export default function App() {
 
   useEffect(() => {
     const name = page === "how" ? "How it works"
-      : selectedSession === "__draft" ? "New research"
+      : selectedSession === "__draft" ? draftTitle || "New research"
       : selectedSession === "__running" ? job?.question
       : selectedSession ? run?.question : "";
     document.title = name ? `${name} · ResearchMind` : "ResearchMind";
-  }, [page, selectedSession, run, job]);
+  }, [page, selectedSession, run, job, draftTitle]);
 
   function applyPath(path: string) {
     if (running) {  // a running research stays on screen; the address goes back to it
@@ -631,6 +664,22 @@ export default function App() {
     {source.status !== "processing" && <button onClick={() => removeSource(source.id)} aria-label={`Remove ${source.title}`}><Icon name="close" size={13}/></button>}
   </div>);
 
+  // Report length, paper count, revisions and fresh answers: the Studio panel and the home page's settings.
+  const studioLength = <>
+    <p className="rm-label">Report length</p>
+    <div className="rm-studio-grid three">{(Object.keys(lengths) as LengthName[]).map((x) => <button key={x} className={`rm-studio-tile ${length === x ? "selected" : ""}`} onClick={() => setLength(x)}>
+      <span className={`rm-tile small ${lengthInfo[x].color}`}><Icon name={lengthInfo[x].icon} size={14}/></span><strong>{x}</strong><small>{lengthInfo[x].words}</small>
+    </button>)}</div>
+  </>;
+  const studioNumbers = <>
+    <div className="rm-stepper"><span className="rm-tile small cyan"><Icon name="search" size={14}/></span><span><strong>Papers to read</strong><small>3 to 12</small></span>
+      <div><button onClick={() => setPaperCount(Math.max(3, paperCount - 1))} disabled={paperCount <= 3} aria-label="Fewer papers">−</button><b>{paperCount}</b><button onClick={() => setPaperCount(Math.min(12, paperCount + 1))} disabled={paperCount >= 12} aria-label="More papers">+</button></div></div>
+    <div className="rm-stepper"><span className="rm-tile small green"><Icon name="shield" size={14}/></span><span><strong>Critic revisions</strong><small>0 to 3</small></span>
+      <div><button onClick={() => setRevisions(Math.max(0, revisions - 1))} disabled={revisions <= 0} aria-label="Fewer revisions">−</button><b>{revisions}</b><button onClick={() => setRevisions(Math.min(3, revisions + 1))} disabled={revisions >= 3} aria-label="More revisions">+</button></div></div>
+    <label className="rm-toggle-row rm-fresh"><span><strong>Fresh answers</strong><small>Ask the models again instead of reusing answers saved from an earlier run of the same question. Slower and uses quota.</small></span><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)}/><i/></label>
+  </>;
+  const studioSettings = <>{studioLength}{studioNumbers}</>;
+
   const panelHead = (title: string, icon: IconName, extra?: React.ReactNode, onCollapse?: () => void) => <div className="rm-panel-head">
     <h2>{title}</h2>{extra}
     {onCollapse && <button className="rm-icon-button" onClick={onCollapse} title={`Collapse ${title.toLowerCase()}`} aria-label={`Collapse ${title.toLowerCase()}`}><Icon name="sidebar" size={18}/></button>}
@@ -639,15 +688,22 @@ export default function App() {
   const rail = (title: string, open: () => void) => <aside className="rm-panel rm-rail"><button className="rm-icon-button" onClick={open} title={`Show ${title.toLowerCase()}`} aria-label={`Show ${title.toLowerCase()}`}><Icon name="sidebar" size={18}/></button><span>{title}</span></aside>;
 
   const inNotebook = page === "research" && selectedSession !== null;
-  const notebookTitle = selectedSession === "__draft" ? "New research" : headerQuestion;
+  const notebookTitle = headerQuestion;
 
   return (
     <div className="rm-app">
       <header className="rm-topbar">
-        <button className="rm-brand" onClick={newResearch} title="Home">
-          <span className="rm-brand-mark"><Icon name="spark" size={18}/></span>
-          {inNotebook ? <span className="rm-brand-title" title={notebookTitle}>{notebookTitle || "Research"}</span> : <span className="rm-brand-name">ResearchMind</span>}
-        </button>
+        <div className="rm-topbar-left">
+          <button className="rm-brand" onClick={newResearch} title="Home">
+            <span className="rm-brand-mark"><Icon name="spark" size={18}/></span>
+            {!inNotebook && <span className="rm-brand-name">ResearchMind</span>}
+          </button>
+          {inNotebook && (selectedSession === "__draft"
+            ? <TitleField value={draftTitle} placeholder="Untitled research" onSave={setDraftTitle}/>
+            : run && !running
+              ? <TitleField value={run.question} placeholder="Untitled research" onSave={renameCurrent}/>
+              : <span className="rm-brand-title" title={notebookTitle}>{notebookTitle || "Research"}</span>)}
+        </div>
         <div className="rm-topbar-actions">
           <button className={`rm-text-button ${page === "how" ? "active" : ""}`} onClick={() => setPage("how")}><Icon name="book" size={16}/> How it works</button>
           <button className="rm-filled-button" onClick={() => startDraft()}><Icon name="plus" size={18}/> New research</button>
@@ -677,9 +733,25 @@ export default function App() {
                 models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}/>
             </div>
             <div className="rm-hero-links">
-              <button className="rm-chip-button" onClick={() => startDraft(question)}><Icon name="file" size={14}/> Add your own sources</button>
-              <button className="rm-chip-button" onClick={() => startDraft(question)}><Icon name="settings" size={14}/> Length, papers and revisions</button>
+              <button className={`rm-chip-button ${homePanel === "sources" ? "active" : ""}`} aria-expanded={homePanel === "sources"}
+                onClick={() => setHomePanel(homePanel === "sources" ? null : "sources")}>
+                <Icon name="file" size={14}/> {readySources.length ? `${readySources.length} of your sources` : "Add your own sources"}</button>
+              <button className={`rm-chip-button ${homePanel === "settings" ? "active" : ""}`} aria-expanded={homePanel === "settings"}
+                onClick={() => setHomePanel(homePanel === "settings" ? null : "settings")}>
+                <Icon name="settings" size={14}/> {length} · {paperCount} papers · {revisions} {revisions === 1 ? "revision" : "revisions"}</button>
             </div>
+            {homePanel === "sources" && <div className="rm-hero-panel two">
+              <div className="rm-hero-panel-col">{addSources}</div>
+              <div className="rm-hero-panel-col">
+                {pendingSources}
+                {readySources.length > 0 && <label className="rm-toggle-row"><span><strong>Use only my sources</strong><small>Skip the literature search</small></span><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><i/></label>}
+                {sources.length === 0 && <p className="rm-hero-panel-hint">Add PDFs or paste arXiv, DOI and PDF links. They are read together with the papers the agents find, and are always kept.</p>}
+              </div>
+            </div>}
+            {homePanel === "settings" && <div className="rm-hero-panel two">
+              <div className="rm-hero-panel-col">{studioLength}</div>
+              <div className="rm-hero-panel-col">{studioNumbers}</div>
+            </div>}
             <div className="rm-hero-examples">{examples.map((example, i) => <button key={example} className={exampleTopics[i].color} onClick={() => setQuestion(example)}>
               <span className="rm-featured-tag"><Icon name={exampleTopics[i].icon} size={13}/>{exampleTopics[i].tag}</span>
               <strong>{example}</strong>
@@ -747,15 +819,7 @@ export default function App() {
           <aside className="rm-panel">
             {panelHead("Studio", "settings")}
             <div className="rm-panel-body">
-              <p className="rm-label">Report length</p>
-              <div className="rm-studio-grid three">{(Object.keys(lengths) as LengthName[]).map((x) => <button key={x} className={`rm-studio-tile ${length === x ? "selected" : ""}`} onClick={() => setLength(x)}>
-                <span className={`rm-tile small ${lengthInfo[x].color}`}><Icon name={lengthInfo[x].icon} size={14}/></span><strong>{x}</strong><small>{lengthInfo[x].words}</small>
-              </button>)}</div>
-              <div className="rm-stepper"><span className="rm-tile small cyan"><Icon name="search" size={14}/></span><span><strong>Papers to read</strong><small>3 to 12</small></span>
-                <div><button onClick={() => setPaperCount(Math.max(3, paperCount - 1))} disabled={paperCount <= 3} aria-label="Fewer papers">−</button><b>{paperCount}</b><button onClick={() => setPaperCount(Math.min(12, paperCount + 1))} disabled={paperCount >= 12} aria-label="More papers">+</button></div></div>
-              <div className="rm-stepper"><span className="rm-tile small green"><Icon name="shield" size={14}/></span><span><strong>Critic revisions</strong><small>0 to 3</small></span>
-                <div><button onClick={() => setRevisions(Math.max(0, revisions - 1))} disabled={revisions <= 0} aria-label="Fewer revisions">−</button><b>{revisions}</b><button onClick={() => setRevisions(Math.min(3, revisions + 1))} disabled={revisions >= 3} aria-label="More revisions">+</button></div></div>
-              <label className="rm-toggle-row rm-fresh"><span><strong>Fresh answers</strong><small>Ask the models again instead of reusing answers saved from an earlier run of the same question. Slower and uses quota.</small></span><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)}/><i/></label>
+              {studioSettings}
               <p className="rm-label">What happens next</p>
               <ol className="rm-agent-list">{AGENTS.map((agent, i) => <li key={agent.name}><AgentIcon index={i} size={30}/><strong>{agent.name}</strong><small>{agent.does}</small></li>)}</ol>
             </div>
