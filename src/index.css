@@ -194,6 +194,9 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .rm-hero-panel.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .rm-hero-panel-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .rm-hero-panel-hint { color: var(--muted); font-size: 13px; line-height: 1.55; padding: 4px 2px; }
+.rm-studio-fieldset { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+.rm-studio-fieldset:disabled .rm-studio-grid, .rm-studio-fieldset:disabled .rm-stepper div, .rm-studio-fieldset:disabled .rm-toggle-row { opacity: .55; pointer-events: none; }
+.rm-home > .rm-notice { margin-bottom: 0; }
 .rm-hero-panel .rm-label:first-child { margin-top: 0; }
 .rm-hero-panel .rm-studio-grid { flex: 1; }
 .rm-hero-panel .rm-stepper, .rm-hero-panel .rm-fresh { margin: 0; }

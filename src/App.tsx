@@ -650,7 +650,7 @@ export default function App() {
   const currentAgent = running ? job!.agents.find((a) => a.status === "running") : undefined;
   if (currentAgent && agentStart.current?.id !== currentAgent.id) agentStart.current = { id: currentAgent.id, at: Date.now() };
   const currentAgentTime = currentAgent && agentStart.current ? clock(now - agentStart.current.at) : undefined;
-  const headerQuestion = running ? job!.question : run?.question ?? "";
+  const headerQuestion = running ? draftTitle || job!.question : run?.question ?? "";
   const headerModel = running ? currentModel?.name : run?.model_name;
   const paperCountNow = run?.papers.length ?? 0;
   const showChat = !running && Boolean(run);
@@ -687,6 +687,32 @@ export default function App() {
     <label className="rm-toggle-row rm-fresh"><span><strong>Fresh answers</strong><small>Ask the models again instead of reusing answers saved from an earlier run of the same question. Slower and uses quota.</small></span><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)}/><i/></label>
   </>;
   const studioSettings = <>{studioLength}{studioNumbers}</>;
+
+  const isDraft = selectedSession === "__draft";
+  const examplesFeatured = featured.filter((item) => item.example);
+  const pinned = sessions.filter((session) => session.featured);
+
+  // A card of the user's own research (Pinned and Recent research on the home page).
+  const researchCard = (session: RunSummary) => {
+    const h = hash(session.question);
+    const pct = session.claims ? Math.round((100 * session.supported) / session.claims) : null;
+    return <div className="rm-research-card" key={session.id}>
+      <button className="rm-research-open" onClick={() => openRun(session)} title={session.question}>
+        <span className={`rm-tile ${topicColors[h % topicColors.length]}`}><Icon name={topicIcons[h % topicIcons.length]} size={20}/></span>
+        <strong>{session.question}</strong>
+        <span className="rm-card-meta">
+          {pct !== null && <span className={`rm-verified ${pct >= 80 ? "good" : "mid"}`}><Icon name="check" size={12}/>{session.supported}/{session.claims} verified</span>}
+          <small>{session.papers} papers · {session.group === "Older" || session.group === "Previous 7 days" ? session.date : `${session.group}, ${session.date}`}</small>
+        </span>
+      </button>
+      <button className="rm-icon-button rm-card-menu" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}><Icon name="more" size={18}/></button>
+      {openMenu === session.id && <div className="rm-popover rm-card-popover">
+        <button onClick={() => toggleFeatured(session)}>{session.featured ? "Unpin" : "Pin"}</button>
+        <button onClick={() => renameSession(session)}>Rename</button>
+        <button className="danger" onClick={() => deleteSession(session)}>Delete</button>
+      </div>}
+    </div>;
+  };
 
   const panelHead = (title: string, icon: IconName, extra?: React.ReactNode, onCollapse?: () => void) => <div className="rm-panel-head">
     <h2>{title}</h2>{extra}
@@ -731,26 +757,24 @@ export default function App() {
 
       {page === "how" ? <HowItWorks onStart={() => startDraft()}/> : selectedSession === null ? (
         <main className="rm-home">
-          <section className="rm-hero">
-            <span className="rm-brand-mark big"><Icon name="spark" size={26}/></span>
-            <h1>What would you like to research?</h1>
-            <p className="rm-lead">Seven agents find, read, compare and verify the literature for you.</p>
-            {notice}
-            <button className="rm-filled-button large" onClick={() => startDraft()}><Icon name="plus" size={20}/> New research</button>
-          </section>
-          {featured.length > 0 && <section>
+          {notice}
+          {examplesFeatured.length > 0 && <section>
             <div className="rm-section-head"><h2>Featured research</h2></div>
-            <div className="rm-featured-grid">{featured.map((item) => {
+            <div className="rm-featured-grid">{examplesFeatured.map((item) => {
               const h = hash(item.question);
               return <button key={item.id} className={`rm-featured-card ${coverColors[h % coverColors.length]}`} onClick={() => openRun(item)} title={item.question}>
                 <span className="rm-featured-top">
                   <span className="rm-featured-icon"><Icon name={topicIcons[h % topicIcons.length]} size={20}/></span>
-                  <span className="rm-featured-tag">{item.example ? <><Icon name="book" size={12}/>Example</> : <><Icon name="star" size={12}/>Pinned</>}</span>
+                  <span className="rm-featured-tag"><Icon name="book" size={12}/>Example</span>
                 </span>
                 <strong>{item.question}</strong>
                 <span className="rm-featured-meta">{item.papers} papers · {item.supported}/{item.claims} claims verified</span>
               </button>;
             })}</div>
+          </section>}
+          {pinned.length > 0 && <section>
+            <div className="rm-section-head"><h2>Pinned</h2></div>
+            <div className="rm-card-grid">{pinned.map(researchCard)}</div>
           </section>}
           {sessions.length > 0 && <div className="rm-home-stats">
             <span><span className="rm-tile small blue"><Icon name="book" size={13}/></span><b>{sessions.length}</b> {sessions.length === 1 ? "research run" : "research runs"}</span>
@@ -761,72 +785,33 @@ export default function App() {
             <div className="rm-section-head"><h2>Recent research</h2>{sessions.length > 0 && <label className="rm-search"><Icon name="search" size={16}/><input value={sessionSearch} onChange={(e) => setSessionSearch(e.target.value)} placeholder="Search research"/></label>}</div>
             <div className="rm-card-grid">
               <button className="rm-create-card" onClick={() => startDraft()}><span><Icon name="plus" size={28}/></span><strong>Create new research</strong></button>
-              {filteredSessions.map((session) => {
-                const h = hash(session.question);
-                const pct = session.claims ? Math.round((100 * session.supported) / session.claims) : null;
-                return <div className="rm-research-card" key={session.id}>
-                  <button className="rm-research-open" onClick={() => openRun(session)} title={session.question}>
-                    <span className={`rm-tile ${topicColors[h % topicColors.length]}`}><Icon name={topicIcons[h % topicIcons.length]} size={20}/></span>
-                    <strong>{session.question}</strong>
-                    <span className="rm-card-meta">
-                      {pct !== null && <span className={`rm-verified ${pct >= 80 ? "good" : "mid"}`}><Icon name="check" size={12}/>{session.supported}/{session.claims} verified</span>}
-                      <small>{session.papers} papers · {session.group === "Older" || session.group === "Previous 7 days" ? session.date : `${session.group}, ${session.date}`}</small>
-                    </span>
-                  </button>
-                  <button className="rm-icon-button rm-card-menu" aria-label={`Actions for ${session.question}`} onClick={() => setOpenMenu(openMenu === session.id ? null : session.id)}><Icon name="more" size={18}/></button>
-                  {openMenu === session.id && <div className="rm-popover rm-card-popover"><button onClick={() => toggleFeatured(session)}>{session.featured ? "Remove from featured" : "Add to featured"}</button><button onClick={() => renameSession(session)}>Rename</button><button className="danger" onClick={() => deleteSession(session)}>Delete</button></div>}
-                </div>;
-              })}
+              {filteredSessions.filter((session) => !session.featured).map(researchCard)}
             </div>
             {sessionSearch && filteredSessions.length === 0 && <p className="rm-empty-line">No research matches “{sessionSearch}”.</p>}
           </section>
         </main>
-      ) : selectedSession === "__draft" ? (
-        <main className="rm-notebook" style={{ gridTemplateColumns: "minmax(300px, 0.9fr) minmax(0, 2fr) minmax(300px, 0.9fr)" }}>
-          <aside className="rm-panel">
-            {panelHead("Sources", "book", sources.length > 0 ? <span className="rm-count">{sources.length}</span> : undefined)}
-            <div className="rm-panel-body">
-              {addSources}
-              {pendingSources}
-              {readySources.length > 0 && <label className="rm-toggle-row"><span><strong>Use only my sources</strong><small>Skip the literature search</small></span><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><i/></label>}
-              {sources.length === 0 && <div className="rm-panel-empty"><span className="rm-tile blue"><Icon name="file" size={22}/></span><strong>Your sources appear here</strong><p>Add PDFs or paste arXiv, DOI and PDF links. The agents also search OpenAlex, Semantic Scholar and arXiv for you.</p></div>}
-            </div>
-          </aside>
-
-          <section className="rm-center">
-            <div className="rm-center-scroll">
-              <div className="rm-center-inner rm-draft">
-                <span className="rm-tile blue big"><Icon name="spark" size={30}/></span>
-                <h1>What would you like to explore?</h1>
-                <p className="rm-lead">Ask a research question. Seven agents find, read, compare and verify the literature, and the report opens here.</p>
-                {notice}
-                <div className="rm-suggestions">{examples.map((example, i) => <button key={example} onClick={() => setQuestion(example)}><span className={`rm-tile small ${exampleTopics[i].color}`}><Icon name={exampleTopics[i].icon} size={14}/></span>{example}</button>)}</div>
-              </div>
-            </div>
-            <div className="rm-center-composer">
-              <Composer value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question…"
-                models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}
-                disabled={sources.some((s) => s.status === "processing")} hint={readySources.length ? `${readySources.length} of your sources` : undefined}/>
-              <p className="rm-disclaimer">Every claim in the report is checked against its source passages by the Critic agent.</p>
-            </div>
-          </section>
-
-          <aside className="rm-panel">
-            {panelHead("Studio", "settings")}
-            <div className="rm-panel-body">
-              {studioSettings}
-              <p className="rm-label">What happens next</p>
-              <ol className="rm-agent-list">{AGENTS.map((agent, i) => <li key={agent.name}><AgentIcon index={i} size={30}/><strong>{agent.name}</strong><small>{agent.does}</small></li>)}</ol>
-            </div>
-          </aside>
-        </main>
       ) : (
-        <main className="rm-notebook" style={{ gridTemplateColumns: `${leftOpen ? "minmax(280px, 0.8fr)" : "56px"} minmax(0, 2fr)${showChat ? (rightOpen ? " minmax(320px, 0.95fr)" : " 56px") : ""}` }}>
+        <main className="rm-notebook" style={{ gridTemplateColumns: `${leftOpen ? "minmax(280px, 0.85fr)" : "56px"} minmax(0, 2fr) ${rightOpen ? "minmax(300px, 0.95fr)" : "56px"}` }}>
+          {/* One screen from the draft to the report: the columns stay, only what is in them changes. */}
           {leftOpen ? <aside className="rm-panel">
-            {panelHead("Sources", "book", run && !running ? <span className="rm-count">{run.papers.length}</span> : undefined, () => setLeftOpen(false))}
+            {panelHead("Sources", "book", isDraft ? (sources.length > 0 ? <span className="rm-count">{sources.length}</span> : undefined)
+              : run && !running ? <span className="rm-count">{run.papers.length}</span> : undefined, () => setLeftOpen(false))}
             <div className="rm-panel-body">
-              {running ? <>
-                <div className="rm-panel-empty"><span className="rm-tile cyan"><i className="rm-spinner big"/></span><strong>Finding sources</strong><p>The papers appear here once the Search agent has ranked them.</p></div>
+              {isDraft ? <>
+                {addSources}
+                {pendingSources}
+                {readySources.length > 0 && <label className="rm-toggle-row"><span><strong>Use only my sources</strong><small>Skip the literature search</small></span><input type="checkbox" checked={ownSourcesOnly} onChange={(e) => setOwnSourcesOnly(e.target.checked)}/><i/></label>}
+                {sources.length === 0 && <div className="rm-panel-empty"><span className="rm-tile blue"><Icon name="file" size={22}/></span><strong>Your sources appear here</strong><p>Add PDFs or paste arXiv, DOI and PDF links. The agents also search OpenAlex, Semantic Scholar and arXiv for you.</p></div>}
+              </> : running ? <>
+                <div className="rm-pipeline-row">
+                  <span className="rm-tile small blue"><i className="rm-spinner"/></span>
+                  <span><strong>Research running</strong><small>{progress}/7 agents · {totalTime}</small></span>
+                </div>
+                {readySources.map((source) => <div className="rm-source-row pending ready" key={source.id}>
+                  <span className="rm-tile small blue"><Icon name={source.kind === "PDF" ? "file" : "link"} size={14}/></span>
+                  <span className="rm-source-title" title={source.title}>{source.title}</span><em className="rm-mini-badge">Yours</em>
+                </div>)}
+                <div className="rm-panel-empty"><span className="rm-tile cyan"><i className="rm-spinner big"/></span><strong>Finding sources</strong><p>The papers appear here once the report is ready.</p></div>
               </> : run && <>
                 <button className={`rm-pipeline-row ${pipelineOpen ? "open" : ""}`} onClick={() => setPipelineOpen(!pipelineOpen)}>
                   <span className="rm-tile small green"><Icon name="check" size={14}/></span>
@@ -846,11 +831,17 @@ export default function App() {
 
           <section className="rm-center">
             <div className="rm-center-scroll" ref={reportScroll}>
-              <div className="rm-center-inner">
+              {isDraft ? <div className="rm-center-inner rm-draft">
+                <span className="rm-tile blue big"><Icon name="spark" size={30}/></span>
+                <h1>What would you like to explore?</h1>
+                <p className="rm-lead">Ask a research question. Seven agents find, read, compare and verify the literature, and the report opens here.</p>
+                {notice}
+                <div className="rm-suggestions">{examples.map((example, i) => <button key={example} onClick={() => setQuestion(example)}><span className={`rm-tile small ${exampleTopics[i].color}`}><Icon name={exampleTopics[i].icon} size={14}/></span>{example}</button>)}</div>
+              </div> : <div className="rm-center-inner">
                 {notice}
                 {running ? <div className="rm-running">
                   <span className="rm-tile blue big"><i className="rm-spinner big"/></span>
-                  <h1>{headerQuestion}</h1>
+                  <h1>{job!.question}</h1>
                   <p className="rm-meta">Research in progress · {totalTime} · {headerModel}</p>
                   <div className="rm-progress"><div style={{ width: `${Math.max(6, progressPercent)}%` }}/></div>
                   <AgentTimeline agents={pipelineAgents} runningTime={currentAgentTime}/>
@@ -887,12 +878,21 @@ export default function App() {
                     {activeTab === "Run log" && <RunLog rows={run.log}/>}
                   </div>
                 </>}
-              </div>
+              </div>}
             </div>
+            {isDraft && <>
+              <div className="rm-center-composer">
+              <Composer value={question} setValue={setQuestion} onSubmit={startResearch} placeholder="Ask a scientific research question…"
+                models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel}
+                disabled={sources.some((s) => s.status === "processing")} hint={readySources.length ? `${readySources.length} of your sources` : undefined}/>
+              <p className="rm-disclaimer">Every claim in the report is checked against its source passages by the Critic agent.</p>
+            </div>
+            </>}
           </section>
 
-          {showChat && run && (rightOpen ? <aside className="rm-panel rm-chat">
-            {panelHead("Chat", "spark", <span className="rm-count">{paperCountNow} papers</span>, () => setRightOpen(false))}
+          {rightOpen ? <aside className={`rm-panel ${showChat ? "rm-chat" : ""}`}>
+            {showChat && run ? <>
+              {panelHead("Chat", "spark", <span className="rm-count">{paperCountNow} papers</span>, () => setRightOpen(false))}
             <div className="rm-chat-scroll">
               {run.conversation.length > 0 || answering
                 ? <Conversation messages={run.conversation} answering={answering} onNewResearch={() => startDraft()} onCite={showPaper}/>
@@ -902,7 +902,16 @@ export default function App() {
               <Composer value={followUp} setValue={setFollowUp} onSubmit={askFollowUp} placeholder="Ask about these papers…"
                 models={models} selectedModel={selectedModel} onSelectModel={setSelectedModel} disabled={Boolean(answering) || Boolean(job)}/>
             </div>
-          </aside> : rail("Chat", () => setRightOpen(true)))}
+            </> : <>
+              {panelHead("Studio", "settings", running ? <span className="rm-count">This research</span> : undefined, () => setRightOpen(false))}
+              <div className="rm-panel-body">
+                {/* while a research runs its settings are shown, locked */}
+                <fieldset className="rm-studio-fieldset" disabled={!isDraft}>{studioSettings}</fieldset>
+                <p className="rm-label">{isDraft ? "What happens next" : "The agents"}</p>
+                <ol className="rm-agent-list">{AGENTS.map((agent, i) => <li key={agent.name}><AgentIcon index={i} size={30}/><strong>{agent.name}</strong><small>{agent.does}</small></li>)}</ol>
+              </div>
+            </>}
+          </aside> : rail(showChat ? "Chat" : "Studio", () => setRightOpen(true))}
         </main>
       )}
     </div>
